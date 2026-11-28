@@ -1,6 +1,6 @@
 # Catalog signing
 
-Status: planned, after Queryeer Desktop 0.24. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
+Status: this repository's side is implemented (Queryeer Desktop 0.25 cycle); Queryeer's side is next. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
 
 ## Why
 
@@ -20,20 +20,29 @@ Where the catalog is read:
   - **Primary:** its private key is kept in the password manager and in this repository as a secret of the `catalog-signing` environment. CI signs with it.
   - **Backup:** its private key is kept offline in the password manager only, never in CI.
   - Queryeer ships both public keys. If the primary key leaks, the catalog can be signed with the backup at once, without waiting for an app release.
-- **Generate:**
+- **Generate** each pair locally, never in CI, with the file outside the repository:
   ```bash
-  openssl genpkey -algorithm ed25519 -out catalog-2026-1.pem
-  openssl pkey -in catalog-2026-1.pem -pubout -out catalog-2026-1.pub.pem
+  node shared/scripts/catalog-signature.mjs generate catalog-2026-1 ~/catalog-2026-1.pem
   ```
-  The private PEM goes to the password manager (and, for the primary, the environment secret). Delete the local files afterwards. The public PEM, with its key id, goes to Queryeer.
+  - It writes the private key (PKCS#8 PEM) to the file, which must not exist yet. It refuses a path inside this repository, and `.gitignore` ignores `*.pem` as a second guard.
+  - It prints the public key's entry: `{"keyId": "...", "publicKey": "<base64 DER SubjectPublicKeyInfo>"}`. Add it to [`shared/catalog-keys.json`](../shared/catalog-keys.json) and to Queryeer's copy before the key signs anything.
+  - The private PEM goes to the password manager (and, for the primary, the environment secret). Delete the file afterwards.
+  - An Ed25519 private key is 32 bytes, so the PEM is about 120 characters. That is expected: it is about as strong as RSA 3072.
+- **The trusted public keys:**
+  - `shared/catalog-keys.json` in this repository holds both, for signing and verifying here. Signing refuses a key that isn't trusted under its key id, so CI can't publish a catalog the readers reject.
+  - Queryeer ships its own copy. A key is trusted by a reader only once that reader has it.
 
 ### The `catalog-signing` environment
 
 - Settings → Environments → `catalog-signing`:
   - required reviewer: the maintainer;
   - deployment branches: `master` only;
-  - secrets: `CATALOG_SIGNING_KEY` (the primary private PEM) and `CATALOG_SIGNING_KEY_ID`.
+  - secret `CATALOG_SIGNING_KEY`: the primary private PEM;
+  - variable `CATALOG_SIGNING_KEY_ID`: its key id. Not secret: it is published in every `list.json.sig`.
 - Only the job that signs uses the environment. Without the reviewer gate the signature proves no more than "this repository's CI built it", since anyone who can push a workflow change could get anything signed. With it, every catalog publish waits for the maintainer's approval. Plugin releases are rare, so the approval costs little.
+- **What an approval means:** "I reviewed the changes to sign". The build job has already finished when the sign job asks for approval, and its summary lists every plugin version that is added, changed or removed since the published signed catalog, with each ZIP's sha256 and URL.
+  - Approve only changes you expect: the releases you just made. A **CHANGED** entry means a released ZIP was replaced, which the release workflow never does; don't approve it.
+  - "No verified previous catalog" lists every entry. That is expected on the first signed publish, and after a rotation that removed the key the published catalog was signed with.
 - Don't reuse this environment for npm or Maven publishing. npm's trusted publishers name their own workflow and environment and aren't affected by this one.
 
 ## Signing
@@ -43,10 +52,18 @@ Where the catalog is read:
   ```json
   { "keyId": "catalog-2026-1", "algorithm": "ed25519", "signature": "<base64>" }
   ```
-- **Where:** the build job of [publish-catalog.yml](../.github/workflows/publish-catalog.yml), which already builds the catalog in a job separate from the Pages deploy. Only the build job takes the `catalog-signing` environment and the key.
+- **Where:** [publish-catalog.yml](../.github/workflows/publish-catalog.yml) runs four jobs:
+  1. **build**, without the key: installs the dependencies, tests and generates the catalog, writes the changes to sign to its summary, and uploads `list.json` as an artifact.
+  2. **sign**, the only job in the `catalog-signing` environment and the only one with the key. It waits for approval, then signs the uploaded `list.json` and uploads the Pages artifact.
+     - It runs nothing but the checked-out signing script on Node's built-ins: no `npm ci`, and only actions pinned to a commit SHA. A compromised dependency or action tag in the build job never runs next to the key.
+     - It signs what the build job produced. A compromised build could change the catalog, but not without the change showing in the summary the maintainer approves, and not get the key.
+  3. **deploy** publishes to Pages.
+  4. **verify** checks the published catalog (below).
   - The dispatch from `release-plugin.yml` then waits for approval before the catalog changes.
   - Never sign for pull requests or forks.
-- **Verify after the deploy:** a CI step downloads the published `list.json` and `list.json.sig` and verifies them with the public keys, so a bad publish fails visibly.
+- **Previous entries are reused only from a signed catalog:** the generator reuses the published catalog's entries (so unchanged ZIPs aren't downloaded again) only when that catalog's signature verifies. Otherwise every ZIP is downloaded and read again, so an entry nobody signed is never signed now.
+- **Verify after the deploy:** a job downloads the published `list.json` and `list.json.sig` (with a query string, past the site's cache) and verifies them with the public keys. The bytes must also have the signed catalog's sha256, so a site still serving the previous, validly signed catalog is retried, and a bad publish fails visibly.
+- **Commands:** [`shared/scripts/catalog-signature.mjs`](../shared/scripts/catalog-signature.mjs) `generate`, `sign` and `verify`; `verify` also takes the published URL.
 - **ZIPs:** each catalog entry keeps the ZIP's sha256 and size, so the catalog signature covers the ZIPs too. ZIPs are immutable: fixing one means publishing a new version.
 - **No `expiresAt`:** an expiring catalog needs a scheduled re-sign, and a scheduled job can't pass the reviewer gate. A monotonic `generation` may come later for rollback protection; for release-time bundling, the release review below is enough.
 
@@ -83,18 +100,19 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
 ## Rotation and revocation
 
 - **Planned rotation:**
-  1. Ship the new public key in a Queryeer release.
-  2. Once that release is out, sign with the new key.
-  3. Remove the old public key in a later release.
+  1. Add the new public key to `shared/catalog-keys.json` and ship it in a Queryeer release.
+  2. Once that release is out, sign with the new key: set the environment secret `CATALOG_SIGNING_KEY` to it and the variable `CATALOG_SIGNING_KEY_ID` to its id, then republish the catalog.
+  3. Remove the old public key from `shared/catalog-keys.json` and from Queryeer in a later release.
 - **Primary key leaked:**
-  1. Replace the environment secret with the backup key and republish the catalog.
-  2. Release Queryeer without the leaked public key and with a new backup key.
-  3. Make a new backup key pair and keep it offline.
+  1. Remove the leaked public key from `shared/catalog-keys.json`. While it is listed, the generator would trust a previous catalog signed with it and reuse its entries, so someone with the leaked key could get forged entries signed again with the backup.
+  2. Set the environment secret `CATALOG_SIGNING_KEY` to the backup key and `CATALOG_SIGNING_KEY_ID` to its id. Republish the catalog; it downloads every ZIP again, since the published catalog is no longer trusted.
+  3. Release Queryeer without the leaked public key and with a new backup key.
+  4. Make a new backup key pair, add its public key to `shared/catalog-keys.json`, and keep the private key offline.
 - **Older Queryeer versions** keep trusting the keys they shipped with. Since only the release build reads the catalog until the marketplace exists, that matters only from the marketplace on.
 
 ## Also in #234 (no signing needed)
 
-- **Pin GitHub Actions to commit SHAs** in both repositories, with Dependabot for actions. The third-party `softprops/action-gh-release` matters most.
+- **Pin GitHub Actions to commit SHAs** in both repositories, with Dependabot for actions. The third-party `softprops/action-gh-release` matters most. The sign job's actions are pinned already.
 - **Least-privilege permissions** per job.
 - **Extraction limits** in Queryeer:
   - entry count, total and per-entry uncompressed size;

@@ -1,8 +1,13 @@
 name: Publish Catalog
 
-# Builds catalog/list.json from this repository's GitHub Releases and deploys it to GitHub Pages
-# (specs/plugin-catalog.md). release-plugin.yml starts it on master after each release; run it by hand to rebuild.
-# Pages must use "GitHub Actions" as its source (Settings -> Pages).
+# Builds catalog/list.json from this repository's GitHub Releases, signs it (list.json.sig) and deploys both to GitHub
+# Pages (specs/plugin-catalog.md, specs/catalog-signing.md). release-plugin.yml starts it on master after each release;
+# run it by hand to rebuild. Pages must use "GitHub Actions" as its source (Settings -> Pages).
+#
+# build   generates the catalog, without the key, and lists what changed since the published signed catalog
+# sign    waits for the maintainer's approval (environment catalog-signing), then signs; the only job with the key
+# deploy  publishes it to Pages
+# verify  checks that the site serves exactly the signed catalog
 
 on:
   workflow_dispatch:
@@ -15,8 +20,6 @@ permissions:
   contents: read
 
 jobs:
-  # Built and deployed in separate jobs: deploy-pages run in the job that uploaded the artifact can look it up before
-  # it is visible and fail with "No artifacts named github-pages" (actions/deploy-pages#451)
   build:
     name: Build catalog
     runs-on: ubuntu-24.04
@@ -50,29 +53,72 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
-      # The published catalog's entries are reused, so only new releases' ZIPs are downloaded
+      # Reuses the published catalog's entries when its signature verifies, so only new releases' ZIPs are downloaded.
+      # The job summary lists the changes to sign: that is what the maintainer approves.
       - name: Generate catalog
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           node shared/scripts/generate-catalog.mjs \
             --previous "${{ steps.pages.outputs.base_url }}/catalog/list.json" \
-            --out dist/pages/catalog/list.json
+            --out dist/catalog/list.json
+
+      - name: Upload catalog
+        uses: actions/upload-artifact@v7
+        with:
+          name: catalog
+          path: dist/catalog/list.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only this job has the key. It runs no npm dependencies and only pinned actions, so nothing else runs next to the
+  # key; Node's built-ins sign. The environment waits for the maintainer's approval and deploys only from master.
+  sign:
+    name: Sign catalog
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: catalog-signing
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.sign.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download catalog
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: catalog
+          path: dist/pages/catalog
+
+      # Signs the exact bytes of list.json; refuses a key that shared/catalog-keys.json doesn't trust under that id
+      - name: Sign catalog
+        id: sign
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+          CATALOG_SIGNING_KEY_ID: ${{ vars.CATALOG_SIGNING_KEY_ID }}
+        run: |
+          node --version
+          node shared/scripts/catalog-signature.mjs sign dist/pages/catalog/list.json
+          node shared/scripts/catalog-signature.mjs verify dist/pages/catalog/list.json
+          sha256="$(sha256sum dist/pages/catalog/list.json | cut -d ' ' -f 1)"
+          echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
           touch dist/pages/.nojekyll
-          {
-            echo "### Catalog"
-            echo
-            node -e 'const c = require("./dist/pages/catalog/list.json"); for (const p of c.plugins) console.log(`- ${p.id}: ${p.versions.map((v) => v.version).join(", ")}`)'
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Signed with \`${CATALOG_SIGNING_KEY_ID}\`: list.json has sha256 \`${sha256}\`." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: dist/pages
 
+  # Built, signed and deployed in separate jobs: deploy-pages run in the job that uploaded the artifact can look it up
+  # before it is visible and fail with "No artifacts named github-pages" (actions/deploy-pages#451)
   deploy:
     name: Publish catalog
-    needs: build
+    needs: sign
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -80,7 +126,35 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}catalog/list.json
+    outputs:
+      page_url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Deploy
         id: deploy
         uses: actions/deploy-pages@v4
+
+  # What readers download must be exactly what was signed: fails visibly when the site serves anything else
+  verify:
+    name: Verify published catalog
+    needs: [sign, deploy]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      # Retries while the site still serves the catalog from before this deploy
+      - name: Verify the published catalog's signature
+        env:
+          CATALOG_URL: ${{ needs.deploy.outputs.page_url }}catalog/list.json
+          SIGNED_SHA256: ${{ needs.sign.outputs.sha256 }}
+        run: |
+          node shared/scripts/catalog-signature.mjs verify "$CATALOG_URL" --expect-sha256 "$SIGNED_SHA256" --attempts 10
