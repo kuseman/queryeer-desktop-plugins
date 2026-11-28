@@ -16,3 +16,6 @@ node_modules/
 .checkstyle
 .apt_generated/
 bin/
+
+# Catalog signing keys belong in the password manager, never in the repository
+*.pem

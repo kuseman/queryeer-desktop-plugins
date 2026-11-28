@@ -15,6 +15,7 @@ Readers never call GitHub's release API and never use `/releases/latest`, which 
 https://kuseman.github.io/queryeer-desktop-plugins/catalog/list.json
 ```
 
+- **Signed:** `catalog/list.json.sig` next to it signs the exact bytes of `list.json` ([catalog signing](catalog-signing.md)). Readers verify it before trusting anything in the catalog.
 - **GitHub Pages, deployed by Actions:** nothing is committed. Each deploy builds the catalog again from this repository's GitHub Releases, so it always matches what is released, and a failed deploy is repaired by the next.
 - **When:** [release-plugin.yml](../.github/workflows/release-plugin.yml) starts [publish-catalog.yml](../.github/workflows/publish-catalog.yml) on `master` after it publishes a release. Run it by hand to rebuild.
   - A dispatch rather than a job in the release workflow: the release runs on its tag, and the `github-pages` environment deploys only from `master`.
@@ -65,7 +66,7 @@ https://kuseman.github.io/queryeer-desktop-plugins/catalog/list.json
 
 1. It lists the repository's GitHub Releases. Drafts are skipped. A tag that is not `<short-name>/v<semver>`, or a release without exactly one `<id>-<version>.zip` and its `.sha256`, is skipped with a warning: it is not a plugin release.
 2. For each plugin release, it reads the `.sha256` asset.
-   - When the published catalog already lists that ZIP URL with the same sha256 and size, its entry is reused: a release's assets never change, because the release workflow refuses a tag that already has a release.
+   - When the published catalog already lists that ZIP URL with the same sha256 and size, and its signature verifies ([catalog signing](catalog-signing.md)), its entry is reused: a release's assets never change, because the release workflow refuses a tag that already has a release.
    - Otherwise it downloads the ZIP, hashes it, and reads and validates its `plugin.json` against the vendored manifest schema.
 3. **It fails, and publishes nothing,** when:
    - a ZIP's hash differs from its `.sha256` asset;
@@ -100,8 +101,8 @@ The same steps without the release: offer the newest compatible version that is 
 
 ## Trust
 
-- The catalog is served over HTTPS from this repository's Pages site, and each ZIP is checked against the catalog's sha256 before it is used. Someone who can change this repository's releases or Pages can change both, so the catalog is only as trusted as the repository.
-- Signing is not designed yet (README, "GitHub Releases Follow-up"). Format 1 leaves room for it: a signature can be a separate file next to `list.json`, or an added field.
+- The catalog is served over HTTPS from this repository's Pages site, and each ZIP is checked against the catalog's sha256 before it is used. Someone who can change this repository's releases or Pages can change both, so the hashes alone prove only that a ZIP wasn't corrupted.
+- **Signing** ([catalog signing](catalog-signing.md)): `list.json.sig` signs the catalog with a key the readers ship with, after the maintainer approves the changes. A reader trusts the catalog, and through its sha256s the ZIPs, only when that signature verifies.
 
 ## Not in format 1
 

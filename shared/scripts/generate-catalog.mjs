@@ -3,15 +3,18 @@
 //   node shared/scripts/generate-catalog.mjs [--repo <owner/name>] [--previous <url | file>] [--out <file>]
 //
 //   --repo      defaults to GITHUB_REPOSITORY, then to kuseman/queryeer-desktop-plugins
-//   --previous  the catalog published before; its entries are reused, so unchanged ZIPs are not downloaded again.
-//               A missing or unreadable one only means every ZIP is downloaded.
+//   --previous  the catalog published before; when its signature (<previous>.sig) verifies against
+//               shared/catalog-keys.json, its entries are reused, so unchanged ZIPs are not downloaded again. A
+//               missing, unreadable or unsigned one only means every ZIP is downloaded.
 //   --out       defaults to dist/pages/catalog/list.json
 //
-// GITHUB_TOKEN, when set, authenticates the API calls (a public repository works without it).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// GITHUB_TOKEN, when set, authenticates the API calls (a public repository works without it). In GitHub Actions the
+// job summary lists what changed since the previous signed catalog, for the maintainer to review before signing.
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCatalog } from "./catalog.mjs";
+import { formatCatalogChanges, readTrustedKeys, readVerifiedCatalog } from "./catalog-signature.mjs";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 const options = parseArgs(process.argv.slice(2));
@@ -38,8 +41,14 @@ try {
   writeFileSync(outPath, `${JSON.stringify(catalog, null, 2)}\n`);
 
   console.log(`Wrote ${relative(repoRoot, outPath).replace(/\\/g, "/")}: ${downloaded} ZIPs downloaded, ${reused} reused`);
-  for (const plugin of catalog.plugins) {
-    console.log(`  ${plugin.id}: ${plugin.versions.map((entry) => entry.version + (entry.prerelease ? " (prerelease)" : "")).join(", ")}`);
+  const listing = catalog.plugins.map((plugin) => `${plugin.id}: ${plugin.versions.map((entry) => entry.version + (entry.prerelease ? " (prerelease)" : "")).join(", ")}`);
+  for (const line of listing) {
+    console.log(`  ${line}`);
+  }
+  const changes = formatCatalogChanges(previous, catalog);
+  console.log(changes);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${changes}\n### Catalog\n\n${listing.map((line) => `- ${line}`).join("\n")}\n`);
   }
 } catch (error) {
   fail(error.message);
@@ -67,23 +76,16 @@ async function download(url) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+/**
+ * The published catalog, only when its signature verifies: its entries are signed again, so an entry nobody signed
+ * must not be reused. Anything else only means every ZIP is downloaded.
+ */
 async function readPrevious(source) {
   try {
-    if (/^https?:\/\//.test(source)) {
-      const response = await fetch(source, { headers: { "User-Agent": "queryeer-plugin-catalog" } });
-      if (response.status === 404) {
-        console.log(`No catalog at ${source} yet; every ZIP is downloaded`);
-        return null;
-      }
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      return await response.json();
-    }
-    const path = resolve(source);
-    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+    const { catalog } = await readVerifiedCatalog(/^https?:\/\//.test(source) ? source : resolve(source), readTrustedKeys());
+    return catalog;
   } catch (error) {
-    console.warn(`warning: the published catalog can't be read (${error.message}); every ZIP is downloaded`);
+    console.warn(`warning: the published catalog isn't reused (${error.message}); every ZIP is downloaded`);
     return null;
   }
 }
