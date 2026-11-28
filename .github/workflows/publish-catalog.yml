@@ -51,7 +51,7 @@ jobs:
 
       - name: Setup Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       # Reuses the published catalog's entries when its signature verifies, so only new releases' ZIPs are downloaded.
       # The job summary lists the changes to sign: that is what the maintainer approves.
@@ -110,9 +110,11 @@ jobs:
           echo "Signed with \`${CATALOG_SIGNING_KEY_ID}\`: list.json has sha256 \`${sha256}\`." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist/pages
+          # .nojekyll; from v4 on dotfiles are left out unless asked for
+          include-hidden-files: true
 
   # Built, signed and deployed in separate jobs: deploy-pages run in the job that uploaded the artifact can look it up
   # before it is visible and fail with "No artifacts named github-pages" (actions/deploy-pages#451)
@@ -131,7 +133,7 @@ jobs:
     steps:
       - name: Deploy
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   # What readers download must be exactly what was signed: fails visibly when the site serves anything else
   verify:
