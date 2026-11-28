@@ -31,6 +31,10 @@ concurrency:
   group: release-plugin-${{ github.ref }}
   cancel-in-progress: false
 
+# Read-only by default; a job that needs more asks for it
+permissions:
+  contents: read
+
 jobs:
   release:
     name: Release ${{ github.event_name == 'push' && github.ref_name || inputs.plugin }}
@@ -46,7 +50,7 @@ jobs:
           exit 1
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history and tags: the release notes come from this plugin's commits since its previous tag
           fetch-depth: 0
@@ -102,7 +106,7 @@ jobs:
           fi
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           java-version: "25"
           distribution: zulu
@@ -111,14 +115,14 @@ jobs:
       # whole repository from Maven Central again, which Central now answers with 429 Too Many Requests. A restore key
       # starts from the newest cache and downloads only what changed. Retries on 429 are in .mvn/maven.config
       - name: Cache Maven repository
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
 
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
@@ -136,7 +140,7 @@ jobs:
         run: node shared/scripts/generate-changelog.mjs "plugins/${{ steps.release.outputs.plugin }}" dist/release-notes.md --version "${{ steps.release.outputs.version }}"
 
       - name: Upload plugin package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.release.outputs.id }}-${{ steps.release.outputs.version }}
           path: |
@@ -148,7 +152,7 @@ jobs:
       # make_latest false: GitHub keeps one "latest" release per repository, not per plugin, so clients read the catalog instead
       - name: Create GitHub Release
         if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           name: ${{ steps.release.outputs.name }} ${{ steps.release.outputs.version }}
