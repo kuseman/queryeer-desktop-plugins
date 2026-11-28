@@ -1,6 +1,6 @@
 # Catalog signing
 
-Status: this repository's side is implemented (Queryeer Desktop 0.25 cycle); Queryeer's side is next. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
+Status: signing is live since 2026-11-28, and Queryeer's release verifies it from 0.25. Actions are pinned and permissions are read-only by default in both repositories; extraction limits in Queryeer are next. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
 
 ## Why
 
@@ -112,8 +112,8 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
 
 ## Also in #234 (no signing needed)
 
-- **Pin GitHub Actions to commit SHAs** in both repositories, with Dependabot for actions. The third-party `softprops/action-gh-release` matters most. The sign job's actions are pinned already.
-- **Least-privilege permissions** per job.
+- **GitHub Actions pinned to commit SHAs** in both repositories (done), each with its release as a comment. `.github/dependabot.yml` proposes newer releases weekly; review them like code, since an action runs with the job's token and secrets.
+- **Least-privilege permissions** (done): every workflow is read-only by default (`permissions: contents: read`), and a job that needs more asks for it.
 - **Extraction limits** in Queryeer:
   - entry count, total and per-entry uncompressed size;
   - reject symlinks, special entries, and absolute or drive-letter names;
@@ -126,5 +126,5 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
    - signing in `publish-catalog.yml`, plus the verify step;
    - this document's runbook, checked against the real setup.
 2. **Queryeer:** the verifier in `bundle-plugins.mjs`, and `readSource` hardening.
-3. **Both:** action pinning and permissions, plus extraction limits.
+3. **Both:** action pinning and permissions (done), then extraction limits in Queryeer.
 4. **The marketplace:** the same verifier in the app, the manual-install outcomes above, and the third-party trust model.
