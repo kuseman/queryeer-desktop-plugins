@@ -1,6 +1,6 @@
 # Catalog signing
 
-Status: signing is live since 2026-11-28, and Queryeer's release verifies it from 0.25. Actions are pinned and permissions are read-only by default in both repositories; extraction limits in Queryeer are next. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
+Status: signing is live since 2026-11-28, and Queryeer's release verifies it from 0.25. Actions are pinned and permissions are read-only by default in both repositories, and Queryeer checks plugin ZIPs before extracting them (0.25). What is left waits for the marketplace. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
 
 ## Why
 
@@ -114,10 +114,10 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
 
 - **GitHub Actions pinned to commit SHAs** in both repositories (done), each with its release as a comment. `.github/dependabot.yml` proposes newer releases weekly; review them like code, since an action runs with the job's token and secrets.
 - **Least-privilege permissions** (done): every workflow is read-only by default (`permissions: contents: read`), and a job that needs more asks for it.
-- **Extraction limits** in Queryeer:
-  - entry count, total and per-entry uncompressed size;
-  - reject symlinks, special entries, and absolute or drive-letter names;
-  - verify before extracting, stage, then swap.
+- **Extraction limits** in Queryeer (done, 0.25; `src/main/plugins/safe-zip.ts`):
+  - entry count, total and per-entry uncompressed size, counted while decompressing;
+  - reject symlinks, special entries, absolute or drive-letter names, `..`, and names Windows can't create;
+  - verify all of it before extracting, stage, then swap.
 
 ## Order
 
@@ -126,5 +126,5 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
    - signing in `publish-catalog.yml`, plus the verify step;
    - this document's runbook, checked against the real setup.
 2. **Queryeer:** the verifier in `bundle-plugins.mjs`, and `readSource` hardening.
-3. **Both:** action pinning and permissions (done), then extraction limits in Queryeer.
+3. **Both:** action pinning and permissions, and extraction limits in Queryeer (done).
 4. **The marketplace:** the same verifier in the app, the manual-install outcomes above, and the third-party trust model.
