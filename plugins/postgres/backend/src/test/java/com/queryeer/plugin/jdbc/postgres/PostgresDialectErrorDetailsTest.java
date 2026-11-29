@@ -30,15 +30,39 @@ class PostgresDialectErrorDetailsTest
     }
 
     @Test
-    void aPlanRunErrorLeavesOutItsPositionWhichCountsFromTheExplainStatement()
+    void aPlanRunErrorKeepsAPositionInTheUsersStatementForQueryeerToMapThroughTheStatementOffset()
     {
         PSQLException error = undefinedTable();
-        PostgresQueryExecutor.PlanStatementException planError = new PostgresQueryExecutor.PlanStatementException(error);
+        // "EXPLAIN " is 8 characters, so position 15 is inside the user's statement
+        PostgresQueryExecutor.PlanStatementException planError = new PostgresQueryExecutor.PlanStatementException(error, 8, true);
 
-        Map<String, Object> details = new PostgresDialect().extractErrorDetails(new JdbcQueryExecutionException(planError.getMessage(), planError));
+        Map<String, Object> details = new PostgresDialect().extractErrorDetails(new JdbcQueryExecutionException(planError.getMessage(), planError, -8));
+
+        assertEquals(15, details.get("position"));
+        assertEquals("42P01", details.get("sqlState"));
+        assertEquals("42P01", planError.getSQLState());
+    }
+
+    @Test
+    void aPlanRunErrorInTheExplainPrefixLeavesOutItsPosition()
+    {
+        PSQLException error = undefinedTable();
+        PostgresQueryExecutor.PlanStatementException planError = new PostgresQueryExecutor.PlanStatementException(error, "EXPLAIN (FORMAT JSON) ".length(), true);
+
+        Map<String, Object> details = new PostgresDialect().extractErrorDetails(new JdbcQueryExecutionException(planError.getMessage(), planError, 0));
 
         assertFalse(details.containsKey("position"));
         assertEquals("42P01", details.get("sqlState"));
-        assertEquals("42P01", planError.getSQLState());
+    }
+
+    @Test
+    void aPlanRunErrorInAStatementThatCouldntBeLocatedLeavesOutItsPosition()
+    {
+        PSQLException error = undefinedTable();
+        PostgresQueryExecutor.PlanStatementException planError = new PostgresQueryExecutor.PlanStatementException(error, 8, false);
+
+        Map<String, Object> details = new PostgresDialect().extractErrorDetails(new JdbcQueryExecutionException(planError.getMessage(), planError, null));
+
+        assertFalse(details.containsKey("position"));
     }
 }

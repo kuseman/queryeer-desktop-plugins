@@ -58,8 +58,9 @@ final class PostgresQueryExecutor extends AbstractJdbcQueryExecutor implements J
                 {
                     String explainPrefix = analyze ? "EXPLAIN (FORMAT JSON, ANALYZE) "
                             : "EXPLAIN (FORMAT JSON) ";
-                    for (String sql : splitStatements(request.sql()))
+                    for (LocatedStatement located : splitLocatedStatements(request.sql()))
                     {
+                        String sql = located.sql();
                         String trimmed = sql.strip();
                         if (trimmed.isEmpty())
                         {
@@ -71,7 +72,11 @@ final class PostgresQueryExecutor extends AbstractJdbcQueryExecutor implements J
                         }
                         catch (SQLException e)
                         {
-                            throw new PlanStatementException(e);
+                            // PostgreSQL counts the position from the start of the EXPLAIN text: where the statement starts in the file, less the prefix
+                            Integer offset = located.knownOffset() == null ? null
+                                    : located.knownOffset() + (sql.length() - sql.stripLeading()
+                                            .length()) - explainPrefix.length();
+                            throw new JdbcQueryExecutionException(e.getMessage(), new PlanStatementException(e, explainPrefix.length(), offset != null), offset);
                         }
                     }
                 }
@@ -104,16 +109,34 @@ final class PostgresQueryExecutor extends AbstractJdbcQueryExecutor implements J
     }
 
     /**
-     * A failure of one EXPLAIN statement in a plan run. The position PostgreSQL reports counts from the start of that EXPLAIN statement, not of the file, so {@link PostgresDialect#extractErrorDetails}
-     * leaves it out rather than mark the wrong place. Mapping it to the file needs Queryeer 0.24's statement offsets ({@code splitLocatedStatements}); this plugin builds against 0.23.
+     * A failure of one EXPLAIN statement in a plan run. PostgreSQL counts its position from the start of the EXPLAIN text; the {@link JdbcQueryExecutionException} around it carries where that text
+     * would start in the file, so Queryeer maps the position to the file. A position inside the prefix the plugin added has no place in the file, nor one in a statement that couldn't be located in
+     * the file: {@link PostgresDialect#extractErrorDetails} drops it.
      */
     static final class PlanStatementException extends SQLException
     {
         private static final long serialVersionUID = 1L;
 
-        PlanStatementException(SQLException cause)
+        private final int prefixLength;
+        private final boolean located;
+
+        PlanStatementException(SQLException cause, int prefixLength, boolean located)
         {
             super(cause.getMessage(), cause.getSQLState(), cause.getErrorCode(), cause);
+            this.prefixLength = prefixLength;
+            this.located = located;
+        }
+
+        /** Whether the statement's place in the file is known, so a position in it can be mapped there */
+        boolean located()
+        {
+            return located;
+        }
+
+        /** The length of the EXPLAIN prefix before the user's statement */
+        int prefixLength()
+        {
+            return prefixLength;
         }
     }
 

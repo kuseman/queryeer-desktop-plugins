@@ -17,8 +17,8 @@
     <name>Queryeer PostgreSQL Dialect (backend)</name>
 
     <properties>
-        <!-- The JDBC foundation's API this plugin uses; the code is unchanged from core 0.24 except for plan-run error positions (PostgresQueryExecutor.PlanStatementException) -->
-        <queryeer.backend.version>0.23.0</queryeer.backend.version>
+        <!-- The JDBC foundation's API this plugin uses: 0.24 for JdbcDialect.beginStatement (streaming) and statement offsets (plan-run error positions) -->
+        <queryeer.backend.version>0.24.0</queryeer.backend.version>
         <!-- Reads EXPLAIN's JSON. Bundled: Queryeer does not offer its own Jackson to plugins -->
         <jackson.version>3.1.4</jackson.version>
         <!-- The SQL parser's implementation, which queryengine.sql.parser bundles at runtime. Tests only -->
@@ -88,6 +88,12 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <version>${postgresql.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- A real server for the streaming and transaction tests; they are skipped without Docker -->
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

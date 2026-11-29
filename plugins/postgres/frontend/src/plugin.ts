@@ -1,9 +1,8 @@
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { WhenExpressionTemplate } from "@queryeer/api/commands/WhenExpressionTypes";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
-import type { JdbcManagedDriverContribution } from "@queryeer/api/queryengine/JdbcDriverExtension";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
-import type { TreeActionTemplateContribution } from "@queryeer/api/settings/TreeActionTemplateContribution";
+import type { JdbcManagedDriverContribution, TreeActionTemplateContribution } from "@queryeer/jdbc-api";
 
 // The backend uses the same values (plugin.json, PostgresDialect.DIALECT_ID, PostgresDialectContributor.DRIVER_CLASS_NAME)
 export const PLUGIN_ID = "com.queryeer.jdbc.postgres";
