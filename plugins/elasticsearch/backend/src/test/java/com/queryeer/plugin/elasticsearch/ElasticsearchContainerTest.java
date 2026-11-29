@@ -43,6 +43,7 @@ class ElasticsearchContainerTest
     private String endpoint;
     private ElasticsearchConnections connections;
 
+    @SuppressWarnings("resource")
     @BeforeAll
     void startElasticsearch() throws Exception
     {
@@ -67,8 +68,8 @@ class ElasticsearchContainerTest
             }
         }
 
-        connections = ElasticsearchConnectionsTest.connections(connection("secured", true, "elastic", Map.of("secretRef", "es")),
-                connection("untrusted", false, "elastic", Map.of("secretRef", "es")), connection("wrong", true, "elastic", Map.of("secretRef", "pw")));
+        connections = ElasticsearchConnectionsTest.connections(connection("secured", true, "elastic", Map.of("secretRef", "es")), connection("untrusted", false, "elastic", Map.of("secretRef", "es")),
+                connection("wrong", true, "elastic", Map.of("secretRef", "pw")));
     }
 
     @AfterAll
@@ -93,8 +94,8 @@ class ElasticsearchContainerTest
     @Test
     void testsAConnectionThatIsNotSavedYet()
     {
-        Map<String, Object> result = ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", endpoint, "authType", "BASIC",
-                "authUsername", "elastic", "authPassword", Map.of("secretRef", "es"), "trustCertificate", true)));
+        Map<String, Object> result = ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection",
+                Map.of("connectionId", "new", "endpoint", endpoint, "authType", "BASIC", "authUsername", "elastic", "authPassword", Map.of("secretRef", "es"), "trustCertificate", true)));
 
         assertEquals(true, result.get("ok"), result.toString());
         assertEquals("8.7.1", result.get("version"));
@@ -107,8 +108,7 @@ class ElasticsearchContainerTest
     {
         assertTrue(message("untrusted").contains("isn't trusted. Turn on \"Trust certificate\""), message("untrusted"));
         assertEquals("Elasticsearch rejected the username or password", message("wrong"));
-        Map<String, Object> noAuth = ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", endpoint, "trustCertificate",
-                true)));
+        Map<String, Object> noAuth = ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", endpoint, "trustCertificate", true)));
         assertEquals("Elasticsearch needs a username and a password", noAuth.get("message"));
         Map<String, Object> nobody = ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", "http://localhost:1")));
         assertEquals(false, nobody.get("ok"));
