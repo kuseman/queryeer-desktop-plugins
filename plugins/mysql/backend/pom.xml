@@ -17,6 +17,8 @@
     <name>Queryeer MySQL and MariaDB Dialect (backend)</name>
 
     <properties>
+        <!-- The Queryeer host APIs and JDBC foundation it builds against -->
+        <queryeer.backend.version>0.21.0</queryeer.backend.version>
         <!-- The driver is never bundled: core's driver service downloads it into libShared. Tests only. -->
         <mariadb.driver.version>4.0.0</mariadb.driver.version>
     </properties>
@@ -26,11 +28,13 @@
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-api</artifactId>
             <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-contract</artifactId>
             <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <!-- Provided by Queryeer's built-in JDBC plugin at runtime -->
