@@ -5,6 +5,7 @@
   "name": "SQL Server",
   "version": "0.1.0",
   "description": "SQL Server dialect for Queryeer Desktop's JDBC query engine, with estimated and actual query plans and Windows authentication",
+  "categories": ["jdbc-dialect"],
   "dependencies": [
     {
       "id": "queryengine.jdbc",

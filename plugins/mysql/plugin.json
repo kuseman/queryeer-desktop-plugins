@@ -5,6 +5,7 @@
   "name": "MySQL and MariaDB",
   "version": "0.1.0",
   "description": "MySQL and MariaDB dialect for Queryeer Desktop's JDBC query engine",
+  "categories": ["jdbc-dialect"],
   "dependencies": [
     {
       "id": "queryengine.jdbc",

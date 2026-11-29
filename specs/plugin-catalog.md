@@ -54,6 +54,7 @@ https://kuseman.github.io/queryeer-desktop-plugins/catalog/list.json
 
 - `plugins` is sorted by `id`. Each plugin's `versions` are sorted newest first by SemVer and include prereleases. Every released version stays listed, so a reader can choose an older compatible version or roll back.
 - A plugin's `name` and `description` are its newest stable version's, or the newest version's when it has no stable one.
+- What a plugin is comes from its manifest's `categories` (`queryengine`, `jdbc-dialect`, `payloadbuilder-catalog`, …; the first is primary), so a reader groups and filters by it without a field of its own. Queryeer shows a plugin without categories as Other.
 - `manifest` is the `plugin.json` inside that version's ZIP, without `$schema`.
   - Compatibility is read from it, without downloading the ZIP: `dependencies` (with version ranges), `requiredCapabilities`, `frontend.apiVersion`, `backend.minJavaVersion`.
   - A reader evaluates it with the same rules as an installed plugin's manifest, so the two never disagree. That is why the catalog has no `minApiVersion` of its own, unlike the first draft in the README.
