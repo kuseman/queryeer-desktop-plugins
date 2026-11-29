@@ -17,8 +17,8 @@
     <name>Queryeer Elasticsearch Plugin (backend)</name>
 
     <properties>
-        <!-- The Queryeer host APIs it builds against: 0.23 for its own backend actions (BackendPluginContext.actions()) -->
-        <queryeer.backend.version>0.23.0</queryeer.backend.version>
+        <!-- The Queryeer host APIs it builds against: 0.24 for PayloadbuilderCatalogProviderContributor.retryAfterFailure (#19) -->
+        <queryeer.backend.version>0.24.0</queryeer.backend.version>
         <!-- The payloadbuilder elasticsearch catalog it bundles -->
         <payloadbuilder.version>1.17.0</payloadbuilder.version>
     </properties>
