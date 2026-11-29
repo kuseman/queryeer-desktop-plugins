@@ -1,0 +1,55 @@
+name: Plugin build
+
+# The build every plugin's workflow runs (elasticsearch.yml, postgres.yml, ...): those hold only their triggers, since a
+# path filter can't be set per plugin here. Builds, tests and packages one plugin, and uploads its ZIP.
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: The plugin's folder under plugins/
+        required: true
+        type: string
+
+# Read-only by default; a job that needs more asks for it
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    env:
+      PLUGIN: ${{ inputs.plugin }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history and tags: the changelog is generated from this plugin's commits since each release tag
+          fetch-depth: 0
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      # plugin.json, the backend pom.xml and the frontend package.json must name the same version
+      - name: Check version
+        run: node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}"
+
+      # Frontend typecheck and unit tests, then the backend tests (Testcontainers ones too: Docker is available on the runner)
+      - name: Test
+        run: npm run "${PLUGIN}:test"
+
+      - name: Package and verify
+        run: npm run "${PLUGIN}:package"
+
+      - name: Plugin id
+        id: plugin
+        run: echo "id=$(node -p "require('./plugins/${PLUGIN}/plugin.json').id")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload plugin package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.plugin.outputs.id }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
