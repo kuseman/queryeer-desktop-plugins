@@ -130,8 +130,8 @@ final class MySqlSchemaResolvers
                 Map.entry(KIND_VIEWS_FOLDER, (connection, options) -> tables(connection, options, "VIEW", "SYSTEM VIEW", KIND_VIEW)),
                 Map.entry(KIND_PROCEDURES_FOLDER, this::procedures),
                 Map.entry(KIND_TRIGGERS_FOLDER, this::triggers),
-                Map.entry(KIND_TABLE, (connection, options) -> JdbcDialectSupport.resolveTableFolders(target(options))),
-                Map.entry(KIND_VIEW, (connection, options) -> JdbcDialectSupport.resolveTableFolders(target(options))),
+                Map.entry(KIND_TABLE, (_, options) -> JdbcDialectSupport.resolveTableFolders(target(options))),
+                Map.entry(KIND_VIEW, (_, options) -> JdbcDialectSupport.resolveTableFolders(target(options))),
                 Map.entry(KIND_COLUMNS_FOLDER, this::columns),
                 Map.entry(KIND_INDEXES_FOLDER, this::indexes));
         //@formatter:on
@@ -213,8 +213,8 @@ final class MySqlSchemaResolvers
                         String schema = rs.getString(1);
                         String specificName = rs.getString(2);
                         String name = rs.getString(3);
-                        result.add(new JdbcSchemaObject("procedure:" + schema + ":" + specificName, name, "procedure", null, schema + "." + name,
-                                parameters(parameters, schema, specificName), Map.of(KEY_CATALOG, schema)));
+                        result.add(new JdbcSchemaObject("procedure:" + schema + ":" + specificName, name, "procedure", null, schema + "." + name, parameters(parameters, schema, specificName),
+                                Map.of(KEY_CATALOG, schema)));
                     }
                 }
             }

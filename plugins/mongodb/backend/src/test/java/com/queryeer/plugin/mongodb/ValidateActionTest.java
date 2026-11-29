@@ -63,8 +63,7 @@ class ValidateActionTest
         MongoQueryEngineProvider provider = new MongoQueryEngineProvider(new MongoClientCache(noConnections(), logger()), new FileConnections(), LargeValueStore.inlineOnly(), logger());
 
         assertEquals(List.of(), provider.invoke("file-1", MongoQueryEngineProvider.ACTION_VALIDATE, Map.of("text", "db.orders.find()")));
-        assertEquals(1, ((List<?>) provider.invoke(null, MongoQueryEngineProvider.ACTION_VALIDATE, Map.of("text", "db.orders.find(")))
-                .size());
+        assertEquals(1, ((List<?>) provider.invoke(null, MongoQueryEngineProvider.ACTION_VALIDATE, Map.of("text", "db.orders.find("))).size());
     }
 
     @Test
@@ -108,11 +107,11 @@ class ValidateActionTest
 
     private static ConfigService noConnections()
     {
-        return key -> null;
+        return _ -> null;
     }
 
     private static LoggerService logger()
     {
-        return (LoggerService) java.lang.reflect.Proxy.newProxyInstance(ValidateActionTest.class.getClassLoader(), new Class<?>[] { LoggerService.class }, (proxy, method, args) -> null);
+        return (LoggerService) java.lang.reflect.Proxy.newProxyInstance(ValidateActionTest.class.getClassLoader(), new Class<?>[] { LoggerService.class }, (_, _, _) -> null);
     }
 }

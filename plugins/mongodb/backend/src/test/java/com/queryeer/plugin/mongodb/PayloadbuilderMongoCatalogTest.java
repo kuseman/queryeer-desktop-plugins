@@ -85,7 +85,7 @@ class PayloadbuilderMongoCatalogTest
             List<String> registrations = new ArrayList<>();
             MongoBackendPlugin plugin = new MongoBackendPlugin();
 
-            plugin.activate(context(true, contributor -> sneakyThrow(failure), errors, registrations), descriptor());
+            plugin.activate(context(true, _ -> sneakyThrow(failure), errors, registrations), descriptor());
 
             assertTrue(registrations.contains("queryEngines.register"), failure + ": " + registrations);
             assertEquals(1, errors.size(), failure + ": " + errors);
@@ -113,8 +113,9 @@ class PayloadbuilderMongoCatalogTest
     @Test
     void injectsTheConnectionFromThePluginsSettings()
     {
-        MongoClientCache clients = new MongoClientCache(config(Map.of("connectionId", "c1", "title", "Local", "hosts", "db1:27017,db2:27017", "tls", true, "username", "app", "password",
-                "s3cret", "options", "replicaSet=rs0")), logger(new ArrayList<>()));
+        MongoClientCache clients = new MongoClientCache(
+                config(Map.of("connectionId", "c1", "title", "Local", "hosts", "db1:27017,db2:27017", "tls", true, "username", "app", "password", "s3cret", "options", "replicaSet=rs0")),
+                logger(new ArrayList<>()));
         Map<String, Object> session = new HashMap<>();
 
         new PayloadbuilderMongoCatalogProvider(clients).injectProperties(session(session), "mongo", Map.of("connectionId", "c1"));
@@ -246,27 +247,28 @@ class PayloadbuilderMongoCatalogTest
 
     private static LoggerService logger(List<String> errors)
     {
-        return proxy(LoggerService.class, (proxy, method, args) ->
+        return proxy(LoggerService.class, (_, method, args) ->
         {
             if (method.getName()
                     .equals("error"))
             {
-                errors.add(String.valueOf(args[0]) + (args.length > 1 && args[1] != null ? ": " + args[1] : ""));
+                errors.add(String.valueOf(args[0]) + (args.length > 1
+                        && args[1] != null ? ": " + args[1]
+                                : ""));
             }
             return null;
         });
     }
 
     /** A plugin context whose services hold a payloadbuilder catalog registry when {@code payloadbuilderActive}. */
-    private static BackendPluginContext context(boolean payloadbuilderActive, java.util.function.Consumer<PayloadbuilderCatalogProviderContributor> registry,
-            List<String> errors)
+    private static BackendPluginContext context(boolean payloadbuilderActive, java.util.function.Consumer<PayloadbuilderCatalogProviderContributor> registry, List<String> errors)
     {
         return context(payloadbuilderActive, registry, errors, new ArrayList<>());
     }
 
     /** As above, recording calls on the other context services as {@code "<context method>.<method>"}, e.g. {@code queryEngines.register}. */
-    private static BackendPluginContext context(boolean payloadbuilderActive, java.util.function.Consumer<PayloadbuilderCatalogProviderContributor> registry,
-            List<String> errors, List<String> registrations)
+    private static BackendPluginContext context(boolean payloadbuilderActive, java.util.function.Consumer<PayloadbuilderCatalogProviderContributor> registry, List<String> errors,
+            List<String> registrations)
     {
         ConfigService config = config();
         LoggerService logger = logger(errors);
@@ -285,15 +287,16 @@ class PayloadbuilderMongoCatalogTest
             }
             return null;
         });
-        return proxy(BackendPluginContext.class, (proxy, method, args) -> switch (method.getName())
+        return proxy(BackendPluginContext.class, (_, method, args) -> switch (method.getName())
         {
-            case "isDependencyActive" -> payloadbuilderActive && MongoBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
+            case "isDependencyActive" -> payloadbuilderActive
+                    && MongoBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
             case "config" -> config;
             case "logger" -> logger;
             case "services" -> services;
             // queryEngines, fileSessions, changelogs, ...: registrations go nowhere
             default -> method.getReturnType()
-                    .isInterface() ? proxy(method.getReturnType(), (p, m, a) ->
+                    .isInterface() ? proxy(method.getReturnType(), (_, m, _) ->
                     {
                         registrations.add(method.getName() + "." + m.getName());
                         return null;
@@ -325,7 +328,7 @@ class PayloadbuilderMongoCatalogTest
             if (method.getName()
                     .equals("getCatalogProperty"))
             {
-                Object value = properties.get((String) args[1]);
+                Object value = properties.get(args[1]);
                 return value == null ? null
                         : ValueVector.literalAny(1, value);
             }
@@ -335,7 +338,7 @@ class PayloadbuilderMongoCatalogTest
             {
                 if (value.isNull(0))
                 {
-                    properties.remove((String) args[1]);
+                    properties.remove(args[1]);
                 }
                 else
                 {

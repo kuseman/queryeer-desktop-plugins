@@ -89,16 +89,16 @@ class ElasticsearchBackendPluginTest
         ElasticsearchConnections connections = ElasticsearchConnectionsTest.connections();
 
         assertEquals(Map.of("ok", false, "message", "Enter the endpoint"), ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new"))));
-        assertEquals(Map.of("ok", false, "message", "Elasticsearch connection \"new\" uses basic authentication and needs a username and a password"), ElasticsearchBackendPlugin
-                .testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", "https://es:9200", "authType", "BASIC", "authUsername", "app"))));
+        assertEquals(Map.of("ok", false, "message", "Elasticsearch connection \"new\" uses basic authentication and needs a username and a password"),
+                ElasticsearchBackendPlugin.testConnection(connections, Map.of("connection", Map.of("connectionId", "new", "endpoint", "https://es:9200", "authType", "BASIC", "authUsername", "app"))));
     }
 
     @Test
     void injectsTheConnectionIndexTrustAndTimeouts()
     {
-        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "endpoint",
-                "https://es:9200/", "authType", "BASIC", "authUsername", "app", "authPassword", Map.of("secretRef", "pw"), "trustCertificate", true, "connectTimeoutMs", 2000, "receiveTimeoutMs",
-                60000)));
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "endpoint", "https://es:9200/", "authType", "BASIC", "authUsername", "app", "authPassword",
+                        Map.of("secretRef", "pw"), "trustCertificate", true, "connectTimeoutMs", 2000, "receiveTimeoutMs", 60000)));
         Map<String, Object> session = new HashMap<>();
 
         provider.injectProperties(session(session), "es", Map.of("connectionId", "c1", "index", "orders-*"));
@@ -117,8 +117,8 @@ class ElasticsearchBackendPluginTest
     @Test
     void leavesDefaultsToPayloadbuilderAndClearsWhatAnEarlierRunSet()
     {
-        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(ElasticsearchConnectionsTest.connections(Map.of("connectionId", "local", "endpoint",
-                "http://localhost:9200")));
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "local", "endpoint", "http://localhost:9200")));
         Map<String, Object> session = new HashMap<>(Map.of(ESCatalog.TRUSTCERTIFICATE_KEY, true, ESCatalog.AUTH_PASSWORD_KEY, "stale", ESCatalog.INDEX_KEY, "old"));
 
         provider.injectProperties(session(session), "es", Map.of("connectionId", "local"));
@@ -129,8 +129,8 @@ class ElasticsearchBackendPluginTest
     @Test
     void leavesTheCatalogUnconfiguredWithoutAConnectionAndSaysWhyOneCantBeUsed()
     {
-        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(ElasticsearchConnectionsTest.connections(Map.of("connectionId", "off", "endpoint",
-                "http://es:9200", "enabled", false)));
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "off", "endpoint", "http://es:9200", "enabled", false)));
         Map<String, Object> session = new HashMap<>(Map.of(ESCatalog.ENDPOINT_KEY, "http://stale:9200"));
 
         provider.injectProperties(session(session), "es", Map.of());
@@ -143,8 +143,9 @@ class ElasticsearchBackendPluginTest
     @Test
     void reportsTheConnectionAQueryPickedByItsEndpoint()
     {
-        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "endpoint",
-                "http://one:9200"), Map.of("connectionId", "c2", "endpoint", "http://two:9200"), Map.of("connectionId", "c3", "endpoint", "http://two:9200/")));
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "endpoint", "http://one:9200"), Map.of("connectionId", "c2", "endpoint", "http://two:9200"),
+                        Map.of("connectionId", "c3", "endpoint", "http://two:9200/")));
 
         // use es.endpoint = 'http://one:9200/' while c2 was picked: exactly c1's
         // (core sets the file's input properties in the session after injectProperties, then the query changes it)
@@ -168,7 +169,7 @@ class ElasticsearchBackendPluginTest
             List<String> errors)
     {
         ConfigService config = ElasticsearchConnectionsTest.config();
-        LoggerService logger = proxy(LoggerService.class, (proxy, method, args) ->
+        LoggerService logger = proxy(LoggerService.class, (_, method, args) ->
         {
             if (method.getName()
                     .equals("error"))
@@ -193,16 +194,17 @@ class ElasticsearchBackendPluginTest
             }
             return null;
         });
-        return proxy(BackendPluginContext.class, (proxy, method, args) -> switch (method.getName())
+        return proxy(BackendPluginContext.class, (_, method, args) -> switch (method.getName())
         {
-            case "isDependencyActive" -> payloadbuilderActive && ElasticsearchBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
+            case "isDependencyActive" -> payloadbuilderActive
+                    && ElasticsearchBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
             case "config" -> config;
             case "logger" -> logger;
             case "services" -> services;
             case "actions" -> actionRegistry;
             // changelogs, ...: registrations go nowhere
             default -> method.getReturnType()
-                    .isInterface() ? proxy(method.getReturnType(), (p, m, a) -> null)
+                    .isInterface() ? proxy(method.getReturnType(), (_, _, _) -> null)
                             : null;
         });
     }
@@ -219,7 +221,7 @@ class ElasticsearchBackendPluginTest
             if (method.getName()
                     .equals("getCatalogProperty"))
             {
-                Object value = properties.get((String) args[1]);
+                Object value = properties.get(args[1]);
                 return value == null ? null
                         : ValueVector.literalAny(1, value);
             }
@@ -229,7 +231,7 @@ class ElasticsearchBackendPluginTest
             {
                 if (value.isNull(0))
                 {
-                    properties.remove((String) args[1]);
+                    properties.remove(args[1]);
                 }
                 else
                 {

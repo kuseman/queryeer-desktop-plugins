@@ -114,8 +114,8 @@ class KafkaBackendPluginTest
     @Test
     void leavesTheCatalogUnconfiguredWithoutAConnectionAndSaysWhyOneCantBeUsed()
     {
-        PayloadbuilderKafkaCatalogProvider provider = new PayloadbuilderKafkaCatalogProvider(KafkaConnectionsTest.connections(Map.of("connectionId", "off", "bootstrapServers", "b:9092", "enabled",
-                false)));
+        PayloadbuilderKafkaCatalogProvider provider = new PayloadbuilderKafkaCatalogProvider(
+                KafkaConnectionsTest.connections(Map.of("connectionId", "off", "bootstrapServers", "b:9092", "enabled", false)));
         Map<String, Object> session = new HashMap<>(Map.of(KafkaCatalog.BOOTSTRAP_SERVERS, "stale:9092"));
 
         provider.injectProperties(session(session), "kafka", Map.of());
@@ -153,7 +153,7 @@ class KafkaBackendPluginTest
             List<String> errors)
     {
         ConfigService config = KafkaConnectionsTest.config();
-        LoggerService logger = proxy(LoggerService.class, (proxy, method, args) ->
+        LoggerService logger = proxy(LoggerService.class, (_, method, args) ->
         {
             if (method.getName()
                     .equals("error"))
@@ -178,16 +178,17 @@ class KafkaBackendPluginTest
             }
             return null;
         });
-        return proxy(BackendPluginContext.class, (proxy, method, args) -> switch (method.getName())
+        return proxy(BackendPluginContext.class, (_, method, args) -> switch (method.getName())
         {
-            case "isDependencyActive" -> payloadbuilderActive && KafkaBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
+            case "isDependencyActive" -> payloadbuilderActive
+                    && KafkaBackendPlugin.PAYLOADBUILDER_PLUGIN_ID.equals(args[0]);
             case "config" -> config;
             case "logger" -> logger;
             case "services" -> services;
             case "actions" -> actionRegistry;
             // changelogs, ...: registrations go nowhere
             default -> method.getReturnType()
-                    .isInterface() ? proxy(method.getReturnType(), (p, m, a) -> null)
+                    .isInterface() ? proxy(method.getReturnType(), (_, _, _) -> null)
                             : null;
         });
     }
@@ -204,7 +205,7 @@ class KafkaBackendPluginTest
             if (method.getName()
                     .equals("getCatalogProperty"))
             {
-                Object value = properties.get((String) args[1]);
+                Object value = properties.get(args[1]);
                 return value == null ? null
                         : ValueVector.literalAny(1, value);
             }
@@ -214,7 +215,7 @@ class KafkaBackendPluginTest
             {
                 if (value.isNull(0))
                 {
-                    properties.remove((String) args[1]);
+                    properties.remove(args[1]);
                 }
                 else
                 {
