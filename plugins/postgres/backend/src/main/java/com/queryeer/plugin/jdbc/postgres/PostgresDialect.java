@@ -15,6 +15,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -26,6 +27,7 @@ import com.queryeer.backend.queryengine.jdbc.JdbcDialectMetadata;
 import com.queryeer.backend.queryengine.jdbc.JdbcDialectSupport;
 import com.queryeer.backend.queryengine.jdbc.execute.JdbcQueryExecutor;
 import com.queryeer.backend.queryengine.jdbc.execute.JdbcQueryPlanExecutor;
+import com.queryeer.backend.queryengine.jdbc.execute.JdbcStatementScope;
 import com.queryeer.backend.queryengine.jdbc.schema.JdbcSchemaObject;
 import com.queryeer.backend.queryengine.jdbc.schema.JdbcSchemaResolver;
 import com.queryeer.backend.queryengine.jdbc.schema.JdbcSchemaTarget;
@@ -223,20 +225,191 @@ public final class PostgresDialect implements JdbcDialect
         }
     }
 
+    /**
+     * Streams a query's result instead of reading it whole: pgJDBC uses the statement's fetch size (Queryeer sets one) only outside autocommit, so for a query on an autocommit connection this turns
+     * autocommit off and the scope commits, or rolls back, and turns it on again. Left alone:
+     * <ul>
+     * <li>other statements: VACUUM, CREATE INDEX CONCURRENTLY and the like can't run in a transaction block</li>
+     * <li>a transaction the user opened with BEGIN: pgJDBC still reports autocommit then, and committing would commit the user's work. Also when the transaction state can't be read</li>
+     * </ul>
+     * While a result streams, the session is "idle in transaction" between fetches: {@code idle_in_transaction_session_timeout} can end one left unread, and a long one holds back VACUUM.
+     */
+    @Override
+    public JdbcStatementScope beginStatement(Connection connection, Statement statement, String sql) throws SQLException
+    {
+        if (!returnsRows(sql)
+                || !connection.getAutoCommit()
+                || !Boolean.TRUE.equals(transactionIdle(connection)))
+        {
+            return JdbcStatementScope.NONE;
+        }
+        connection.setAutoCommit(false);
+        return succeeded -> endStreamingTransaction(connection, succeeded);
+    }
+
+    /** Commits (or rolls back) the transaction {@link #beginStatement} opened, then turns autocommit on again, also when that fails: the session connection runs the file's later queries. */
+    static void endStreamingTransaction(Connection connection, boolean succeeded) throws SQLException
+    {
+        SQLException failure = null;
+        try
+        {
+            if (succeeded)
+            {
+                connection.commit();
+            }
+            else
+            {
+                connection.rollback();
+            }
+        }
+        catch (SQLException e)
+        {
+            failure = e;
+            if (succeeded)
+            {
+                // Turning autocommit on commits an open transaction: end it first
+                try
+                {
+                    connection.rollback();
+                }
+                catch (SQLException rollbackFailure)
+                {
+                    e.addSuppressed(rollbackFailure);
+                }
+            }
+        }
+        try
+        {
+            connection.setAutoCommit(true);
+        }
+        catch (SQLException e)
+        {
+            if (failure == null)
+            {
+                failure = e;
+            }
+            else
+            {
+                failure.addSuppressed(e);
+            }
+        }
+        if (failure != null)
+        {
+            throw failure;
+        }
+    }
+
+    /** Whether the statement is a query: it starts, after comments and opening parentheses, with SELECT, WITH, TABLE or VALUES. */
+    static boolean returnsRows(String sql)
+    {
+        if (sql == null)
+        {
+            return false;
+        }
+        int index = 0;
+        int length = sql.length();
+        while (index < length)
+        {
+            char ch = sql.charAt(index);
+            if (Character.isWhitespace(ch)
+                    || ch == '(')
+            {
+                index++;
+            }
+            else if (sql.startsWith("--", index))
+            {
+                int end = sql.indexOf('\n', index);
+                index = end < 0 ? length
+                        : end + 1;
+            }
+            else if (sql.startsWith("/*", index))
+            {
+                // PostgreSQL nests block comments
+                int depth = 0;
+                while (index < length)
+                {
+                    if (sql.startsWith("/*", index))
+                    {
+                        depth++;
+                        index += 2;
+                    }
+                    else if (sql.startsWith("*/", index))
+                    {
+                        depth--;
+                        index += 2;
+                        if (depth == 0)
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        index++;
+                    }
+                }
+            }
+            else
+            {
+                break;
+            }
+        }
+        int end = index;
+        while (end < length
+                && Character.isLetter(sql.charAt(end)))
+        {
+            end++;
+        }
+        String keyword = sql.substring(index, end)
+                .toUpperCase(Locale.ROOT);
+        return QUERY_KEYWORDS.contains(keyword);
+    }
+
+    private static final Set<String> QUERY_KEYWORDS = Set.of("SELECT", "WITH", "TABLE", "VALUES");
+
+    /**
+     * Whether no transaction is open on the connection (pgJDBC's {@code BaseConnection.getTransactionState()} is IDLE), or null when that can't be told. By reflection: the driver isn't bundled.
+     */
+    static Boolean transactionIdle(Connection connection)
+    {
+        try
+        {
+            Class<?> baseConnection = Class.forName("org.postgresql.core.BaseConnection");
+            if (!connection.isWrapperFor(baseConnection))
+            {
+                return null;
+            }
+            Object pgConnection = connection.unwrap(baseConnection);
+            Object state = baseConnection.getMethod("getTransactionState")
+                    .invoke(pgConnection);
+            return state == null ? null
+                    : "IDLE".equals(state.toString());
+        }
+        catch (ReflectiveOperationException | SQLException | LinkageError | RuntimeException e)
+        {
+            return null;
+        }
+    }
+
     @Override
     public Map<String, Object> extractErrorDetails(Throwable throwable)
     {
-        boolean planStatement = false;
+        PostgresQueryExecutor.PlanStatementException planError = null;
         Throwable current = throwable;
         while (current != null)
         {
-            planStatement |= current instanceof PostgresQueryExecutor.PlanStatementException;
+            if (current instanceof PostgresQueryExecutor.PlanStatementException plan)
+            {
+                planError = plan;
+            }
             Map<String, Object> details = tryExtractPostgresErrorDetails(current);
             if (!details.isEmpty())
             {
-                if (planStatement)
+                if (planError != null
+                        && details.get("position") instanceof Number position
+                        && (!planError.located()
+                                || position.intValue() <= planError.prefixLength()))
                 {
-                    // Relative to the EXPLAIN statement, not the file (PlanStatementException)
+                    // In the EXPLAIN prefix the plugin added, which isn't in the file, or in a statement whose place in the file is unknown (PlanStatementException)
                     details = new LinkedHashMap<>(details);
                     details.remove("position");
                 }
