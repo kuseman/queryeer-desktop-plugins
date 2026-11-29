@@ -3,9 +3,11 @@
   "schemaVersion": 1,
   "id": "com.queryeer.elasticsearch",
   "name": "Elasticsearch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Elasticsearch connections for Queryeer Desktop, and the payloadbuilder elasticsearch catalog over them",
-  "categories": ["payloadbuilder-catalog"],
+  "categories": [
+    "payloadbuilder-catalog"
+  ],
   "dependencies": [
     {
       "id": "queryengine.payloadbuilder",
