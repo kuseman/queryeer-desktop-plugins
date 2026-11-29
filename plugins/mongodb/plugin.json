@@ -3,9 +3,12 @@
   "schemaVersion": 1,
   "id": "com.queryeer.mongodb",
   "name": "MongoDB",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Native MongoDB query engine for Queryeer Desktop",
-  "categories": ["queryengine", "payloadbuilder-catalog"],
+  "categories": [
+    "queryengine",
+    "payloadbuilder-catalog"
+  ],
   "dependencies": [
     {
       "id": "queryengine.payloadbuilder",
