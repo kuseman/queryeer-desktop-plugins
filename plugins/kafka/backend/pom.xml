@@ -19,17 +19,18 @@
     <properties>
         <!-- The plugin owns the client version; the same as payloadbuilder's kafka catalog is built with -->
         <kafka.clients.version>3.9.2</kafka.clients.version>
-        <!--
-            Needs Queryeer 0.23: its own backend actions (BackendPluginContext.actions()). Overrides the parent's version so
-            the mysql plugin doesn't move with it.
-        -->
+        <!-- The Queryeer host APIs it builds against: 0.23 for its own backend actions (BackendPluginContext.actions()) -->
         <queryeer.backend.version>0.23.0</queryeer.backend.version>
+        <!-- The payloadbuilder kafka catalog it bundles -->
+        <payloadbuilder.version>1.17.0</payloadbuilder.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-api</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.apache.kafka</groupId>
@@ -45,10 +46,13 @@
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>se.kuseman.payloadbuilder</groupId>
             <artifactId>payloadbuilder-catalog-kafka</artifactId>
+            <version>${payloadbuilder.version}</version>
             <exclusions>
                 <exclusion>
                     <groupId>se.kuseman.payloadbuilder</groupId>

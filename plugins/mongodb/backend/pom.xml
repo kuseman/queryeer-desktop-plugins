@@ -18,21 +18,24 @@
 
     <properties>
         <mongodb.driver.version>5.9.1</mongodb.driver.version>
-        <!--
-            0.3.0 needs Queryeer 0.23 (PayloadbuilderCatalogSqlEditorServices.systemTables(TableColumns)). Overrides the
-            parent's version so the mysql plugin doesn't move with it.
-        -->
+        <!-- The Queryeer host APIs it builds against: 0.3.0 needs 0.23 (PayloadbuilderCatalogSqlEditorServices.systemTables(TableColumns)) -->
         <queryeer.backend.version>0.23.0</queryeer.backend.version>
+        <!-- The payloadbuilder mongodb catalog it bundles -->
+        <payloadbuilder.version>1.17.0</payloadbuilder.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-api</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-contract</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.mongodb</groupId>
@@ -47,10 +50,13 @@
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>se.kuseman.payloadbuilder</groupId>
             <artifactId>payloadbuilder-catalog-mongodb</artifactId>
+            <version>${payloadbuilder.version}</version>
             <exclusions>
                 <exclusion>
                     <groupId>se.kuseman.payloadbuilder</groupId>

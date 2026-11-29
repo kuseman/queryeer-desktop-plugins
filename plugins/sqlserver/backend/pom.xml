@@ -29,11 +29,13 @@
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-api</artifactId>
             <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-contract</artifactId>
             <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <!-- Provided by Queryeer's built-in JDBC plugin at runtime -->
