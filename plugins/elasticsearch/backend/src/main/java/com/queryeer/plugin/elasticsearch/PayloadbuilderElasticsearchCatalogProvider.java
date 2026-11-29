@@ -7,9 +7,12 @@ import java.util.List;
 import java.util.Map;
 
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogProviderContributor;
+import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogRetry;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogSqlEditorServices;
 
 import se.kuseman.payloadbuilder.api.catalog.Catalog;
+import se.kuseman.payloadbuilder.api.catalog.CatalogException;
+import se.kuseman.payloadbuilder.catalog.CredentialsException;
 import se.kuseman.payloadbuilder.api.execution.IQuerySession;
 import se.kuseman.payloadbuilder.api.execution.ValueVector;
 import se.kuseman.payloadbuilder.catalog.es.ESCatalog;
@@ -123,6 +126,43 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
         {
             return changed;
         }
+        ElasticsearchConnectionSettings other = otherConnectionAtSessionEndpoint(session, alias, inputProperties);
+        if (other != null)
+        {
+            changed.put(KEY_CONNECTION_ID, other.connectionId());
+        }
+        return changed;
+    }
+
+    /**
+     * A query that set its own endpoint ({@code use es.endpoint = '...'}) runs with the selected connection's credentials, which that endpoint may refuse. When it does, and the endpoint is exactly one
+     * other enabled connection's, run the query once more with that connection, as Queryeer's Swing version did. Otherwise the failure stands: the selected connection's own endpoint refused its
+     * credentials (fix them in the connection), or no connection, or several, have the endpoint.
+     */
+    @Override
+    public PayloadbuilderCatalogRetry retryAfterFailure(IQuerySession session, String alias, Map<String, Object> inputProperties, CatalogException exception)
+    {
+        // This plugin's own copy of payloadbuilder-catalog-common: the one its catalog throws
+        if (!(exception instanceof CredentialsException))
+        {
+            return null;
+        }
+        ElasticsearchConnectionSettings other = otherConnectionAtSessionEndpoint(session, alias, inputProperties);
+        if (other == null)
+        {
+            return null;
+        }
+        String title = other.title() == null
+                || other.title()
+                        .isBlank() ? other.connectionId()
+                                : other.title();
+        return new PayloadbuilderCatalogRetry(Map.of(KEY_CONNECTION_ID, other.connectionId()),
+                "The query's endpoint " + other.endpoint() + " is connection '" + title + "': ran again with its credentials");
+    }
+
+    /** The one enabled connection, other than the selected one, whose endpoint the query set; null when the query kept the selected endpoint, or no or several connections have it. */
+    private ElasticsearchConnectionSettings otherConnectionAtSessionEndpoint(IQuerySession session, String alias, Map<String, Object> inputProperties)
+    {
         ValueVector value = session.getCatalogProperty(alias, ESCatalog.ENDPOINT_KEY);
         String endpoint = value == null
                 || value.size() == 0
@@ -132,22 +172,18 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
         if (endpoint == null
                 || connectionId == null)
         {
-            return changed;
+            return null;
         }
         List<ElasticsearchConnectionSettings> matches = connections.all()
                 .stream()
                 .filter(ElasticsearchConnectionSettings::enabled)
                 .filter(connection -> endpoint.equals(connection.endpoint()))
                 .toList();
-        if (matches.size() == 1
+        return matches.size() == 1
                 && !matches.get(0)
                         .connectionId()
-                        .equals(connectionId))
-        {
-            changed.put(KEY_CONNECTION_ID, matches.get(0)
-                    .connectionId());
-        }
-        return changed;
+                        .equals(connectionId) ? matches.get(0)
+                                : null;
     }
 
     private static String trimSlash(String endpoint)

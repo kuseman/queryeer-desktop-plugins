@@ -1,6 +1,6 @@
 # Queryeer Elasticsearch Plugin
 
-Elasticsearch connections for Queryeer Desktop, and payloadbuilder's `elasticsearch` catalog over them. Plugin id `com.queryeer.elasticsearch`. Needs Queryeer 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`) and `settings.copySecrets`.
+Elasticsearch connections for Queryeer Desktop, and payloadbuilder's `elasticsearch` catalog over them. Plugin id `com.queryeer.elasticsearch`. Needs Queryeer 0.24: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`) and `settings.copySecrets`, and 0.24 for running a query again with the right connection's credentials (below).
 
 ## What it adds
 
@@ -14,6 +14,7 @@ Elasticsearch connections for Queryeer Desktop, and payloadbuilder's `elasticsea
   - The catalog panel picks the connection and, optionally, an index: free text, so a pattern such as `logs-*` works too. **Reload indices** (or the field's ▾) lists the cluster's aliases, data streams and indices as suggestions; hidden ones (`.security`, ...) are left out. A pattern filters them as Elasticsearch would read it, and the field says how many indices it matches.
   - Tables: `es#_doc` (with the panel's index) and the other tables and functions of payloadbuilder's es catalog.
   - Table completion and hover come from the catalog's system tables.
+  - **A query that sets its own endpoint** (`use es.endpoint = '...'`) runs with the selected connection's credentials. When that endpoint refuses them and it is exactly one other enabled connection's, the query runs once more with that connection, and its output says so; the panel then shows that connection. When the selected connection's own endpoint refuses its credentials, or no connection or several have the endpoint, the query fails with payloadbuilder's "Invalid username/password" error. For a cluster without authentication, `use es.authtype = 'NONE'` in the query also works.
 - **Backend actions** of the plugin itself, not of payloadbuilder: `indices.list` and `connection.test`. They use the JDK's HTTP client and work without payloadbuilder.
 
 ## Moving from Queryeer's built-in connections
@@ -36,8 +37,8 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 | `npm run elasticsearch:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.elasticsearch-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.elasticsearch-<version>/` |
 | `npm run elasticsearch:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `elasticsearch:package` once first |
 
-- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-es`.
+- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.24.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-es`.
 - **Bundled:** the catalog and its libraries (httpclient5, Jackson, mustache). The plugin's own actions read Elasticsearch's answers with that Jackson.
-- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package; the imports are types only, so the plugin still runs on Queryeer 0.23.
+- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.

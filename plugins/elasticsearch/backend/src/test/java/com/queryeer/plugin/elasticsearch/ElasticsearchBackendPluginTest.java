@@ -29,10 +29,13 @@ import com.queryeer.backend.api.PluginDescriptor;
 import com.queryeer.backend.api.PluginServiceRegistry;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogProviderContributor;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogProviderRegistry;
+import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogRetry;
 
+import se.kuseman.payloadbuilder.api.catalog.CatalogException;
 import se.kuseman.payloadbuilder.api.execution.IQuerySession;
 import se.kuseman.payloadbuilder.api.execution.UTF8String;
 import se.kuseman.payloadbuilder.api.execution.ValueVector;
+import se.kuseman.payloadbuilder.catalog.CredentialsException;
 import se.kuseman.payloadbuilder.catalog.es.ESCatalog;
 
 class ElasticsearchBackendPluginTest
@@ -157,6 +160,40 @@ class ElasticsearchBackendPluginTest
         session.put(ESCatalog.ENDPOINT_KEY, "http://two:9200");
         assertFalse(provider.buildCatalogPatch(session(session), "es", Map.of("connectionId", "c1"))
                 .containsKey("connectionId"));
+    }
+
+    @Test
+    void runsAgainWithTheConnectionWhoseEndpointTheQuerySetWhenItRefusedTheCredentials()
+    {
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "title", "Prod", "endpoint", "http://one:9200"), Map.of("connectionId", "c2", "endpoint", "http://two:9200")));
+        CredentialsException refused = new CredentialsException("es", "Invalid username/password in catalog properties for es");
+
+        // use es.endpoint = 'http://one:9200/' while c2 was picked: c2's credentials went to c1's endpoint
+        PayloadbuilderCatalogRetry retry = provider.retryAfterFailure(session(Map.of("connectionId", "c2", ESCatalog.ENDPOINT_KEY, "http://one:9200/")), "es", Map.of("connectionId", "c2"), refused);
+
+        assertEquals(Map.of("connectionId", "c1"), retry.properties());
+        assertEquals("The query's endpoint http://one:9200 is connection 'Prod': ran again with its credentials", retry.message());
+    }
+
+    @Test
+    void doesNotRunAgainWhenAnotherConnectionCantBeToldFromTheEndpoint()
+    {
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(ElasticsearchConnectionsTest.connections(
+                Map.of("connectionId", "c1", "endpoint", "http://one:9200"), Map.of("connectionId", "c2", "endpoint", "http://two:9200"),
+                Map.of("connectionId", "c3", "endpoint", "http://two:9200/"), Map.of("connectionId", "c4", "endpoint", "http://four:9200", "enabled", false)));
+        CredentialsException refused = new CredentialsException("es", "Invalid username/password in catalog properties for es");
+        Map<String, Object> picked = Map.of("connectionId", "c1");
+
+        // The selected connection's own endpoint refused its credentials: they need fixing, not another connection
+        assertNull(provider.retryAfterFailure(session(Map.of("connectionId", "c1", ESCatalog.ENDPOINT_KEY, "http://one:9200")), "es", picked, refused));
+        // Two connections have the endpoint, one is disabled, or none has it
+        assertNull(provider.retryAfterFailure(session(Map.of("connectionId", "c1", ESCatalog.ENDPOINT_KEY, "http://two:9200")), "es", picked, refused));
+        assertNull(provider.retryAfterFailure(session(Map.of("connectionId", "c1", ESCatalog.ENDPOINT_KEY, "http://four:9200")), "es", picked, refused));
+        assertNull(provider.retryAfterFailure(session(Map.of("connectionId", "c1", ESCatalog.ENDPOINT_KEY, "http://elsewhere:9200")), "es", picked, refused));
+        // Not a credentials failure
+        assertNull(provider.retryAfterFailure(session(Map.of("connectionId", "c1", ESCatalog.ENDPOINT_KEY, "http://one:9200")), "es",
+                Map.of("connectionId", "c2"), new CatalogException("es", "Index not found")));
     }
 
     private static PluginDescriptor descriptor()
