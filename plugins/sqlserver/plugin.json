@@ -3,9 +3,11 @@
   "schemaVersion": 1,
   "id": "com.queryeer.jdbc.sqlserver",
   "name": "SQL Server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SQL Server dialect for Queryeer Desktop's JDBC query engine, with estimated and actual query plans and Windows authentication",
-  "categories": ["jdbc-dialect"],
+  "categories": [
+    "jdbc-dialect"
+  ],
   "dependencies": [
     {
       "id": "queryengine.jdbc",
