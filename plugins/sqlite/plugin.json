@@ -5,6 +5,7 @@
   "name": "SQLite",
   "version": "0.1.0",
   "description": "SQLite dialect for Queryeer Desktop's JDBC query engine",
+  "categories": ["jdbc-dialect"],
   "dependencies": [
     {
       "id": "queryengine.jdbc",

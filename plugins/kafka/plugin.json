@@ -5,6 +5,7 @@
   "name": "Kafka",
   "version": "0.1.0",
   "description": "Kafka connections for Queryeer Desktop, and the payloadbuilder kafka catalog over them",
+  "categories": ["payloadbuilder-catalog"],
   "dependencies": [
     {
       "id": "queryengine.payloadbuilder",
