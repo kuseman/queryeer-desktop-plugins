@@ -2,19 +2,16 @@
 
 Things found while building plugins in this repository that a third-party plugin cannot do, or can only do by copying host internals. Each entry says what is missing, where the host has it internally, what this repo does instead, and a suggested fix.
 
-Found while building: MongoDB (`plugins/mongodb`), and the MySQL and MariaDB dialect (`plugins/mysql`, from F26). Last updated: 2026-11-17. References are to the Queryeer Desktop repository at commit `52bc815`, or at the commit named.
+Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect (`plugins/mysql`, from F26), Kafka and Elasticsearch, and the dialects and catalogs that moved out of core in 0.24. Last updated: 2026-11-29. References are to the Queryeer Desktop repository at the commit named.
 
-## Scope of 0.20.0
+## Releases
 
-0.20.0 changes the plugin contract anyway (backend exports and versioned dependencies, the SQL parser's API), so it also takes the gaps that are **breaking** or that **block an external engine plugin**, and plugin authors adapt once. Additive gaps can ship in any later 0.20.x or 0.21. Decided 2026-11-17:
+- **0.20.0** (2026-11-19) took the gaps that were breaking or blocked an external engine plugin, so plugin authors adapted once: F26 and F27 (a JDBC dialect as a plugin, with managed drivers), the API shape fixes F6, F10 and F11, and D1 and D2. With it came backend `exports` and versioned `dependencies` ([`specs/v1-milestone.md`](specs/v1-milestone.md) 0.1 and 0.2).
+- **0.21–0.23:** additive gaps as plugins hit them, e.g. F5's language features (0.22), B5 (0.22) and F29 (0.23).
+- **0.24.0** (2026-11-28) moved the dialects and catalogs out of core and published the engine API packages `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, the first step of F28.
+- **0.25.0** closes F21, F22, F23 and F24.
 
-1. **A public API for a JDBC dialect's frontend** (F26) and **managed drivers for external dialects** (F27). The MySQL and MariaDB dialect is the test: it has to work in Queryeer with no import from core internals and no bundled driver. Its frontend is built against core's working tree, and each gap it hits is added here.
-2. **API shape fixes, while 0.20.0 breaks things anyway:** F6 (`Disposable` returns), F10 (`invoke` return shape, documentation), F11 (plugin identity declared twice).
-3. **Decided after 1 and 2 work:** D1 (developer plugin folders) and D2 (public backend restart). Decided 2026-11-19: both go into 0.20.0.
-
-Already in 0.20.0 on core's `feat/plugin-exports`: backend `exports` and versioned `dependencies` (see [`specs/v1-milestone.md`](specs/v1-milestone.md) 0.1 and 0.2).
-
-Later: F4, F5, F8, F21–F25, F28 (with the JDBC move, Phase 0.4), B2, D3, D4.
+Open: F4, F5 (JSON schemas), F8, F25 and B2 (both need design), F28 (planned next), D3, D4.
 
 Priority:
 - **P1**: a real plugin needs it or has to duplicate meaningful code.
@@ -23,7 +20,7 @@ Priority:
 
 ## Status
 
-"Fixed in core (working tree)" below was written before the release. Everything marked fixed for the 0.20.0 scope shipped in Queryeer Desktop 0.20.0 (2026-11-19), and both plugins build against the published 0.20.0 (`@queryeer/api` from npm, `backend-api`, `backend-contract` and `backend-lib-queryengine-jdbc-foundation` from Maven Central).
+"Working tree" and "not yet committed" in a row mean it was written before that release; everything marked fixed has shipped, except what says 0.25. The plugins here build against the published packages (`@queryeer/api` and the engine API packages from npm, the backend APIs from Maven Central).
 
 | Gap | Priority | Status |
 |---|---|---|
@@ -39,31 +36,31 @@ Priority:
 | F10 `invoke` return shape | P3 | ✅ Documented in core (working tree, 2026-11-18): `DEVELOPMENT-PLUGIN.md` §7.8 and the `invoke` doc comment |
 | F11 Plugin identity declared twice | P3 | ✅ Fixed in core (working tree, 2026-11-18): identity only in `plugin.json`; `ExternalPluginManifest` has no `id`/`name`/`version`/`description` |
 | F13 Persistence hook drops a pending save | P2 | ✅ Fixed in core: the hook flushes pending items on unmount and always calls the latest `persist`. MongoDB's workaround removed. |
-| F14 New-file list ignores plugin file types | P1 | ✅ Fixed in core: types the setting doesn't mention are appended as enabled, and per-type New commands are registered lazily when the File menu is built. Cause 3 (menu rebuild) was already handled: bootstrap rebuilds the menu after `host.start`. |
+| F14 New-file list ignores plugin file types | P1 | ✅ Fixed in core: types the setting doesn't mention are appended, and per-type New commands are registered lazily when the File menu is built. Cause 3 (menu rebuild) was already handled: bootstrap rebuilds the menu after `host.start`. Since 0.25 New offers query files (a query engine's types) and the types passed to `registerPreferredNewFileMimeType`; other creatable types once the user turns them on. |
 | F15 `settings.open(id)` ignored after a search | P2 | ✅ Fixed in core: a pending request first clears the search and resolves only against the unfiltered tree. |
-| F16 Open a new query tab with text (and run it) | P1 | ✅ Fixed in core (`975690c`): `createUntitledFile({ initialContent })` and `queryEngines.execute({ fileId, text? })`. Follow-ups in `150ef9f`: run requests aimed at a file are neither lost nor run late. MongoDB still uses its workaround in `queryFiles.ts` until it moves to the new API. |
-| F17 Engine-scoped header strip in the query editor | P1 | ✅ Fixed in core (not yet committed): `queryEngines.registerEditorHeaderItem({ id, engineId, title, order, render })`, collapsible per file. Host keybindings work inside it; `data-keybinding-scope="input"` is a local opt-out. |
-| F18 JDBC sidebar rebinds other engines' files to `jdbc` | P1 | ✅ Fixed in core (not yet committed): a MIME type claimed by an engine is owned by it. `bindEngine` and `updateFile` reject foreign bindings (the existing binding is kept), restore/registration drops misbound ones, and the JDBC view/selector only act on SQL files. |
+| F16 Open a new query tab with text (and run it) | P1 | ✅ Fixed in core (`975690c`): `createUntitledFile({ initialContent })` and `queryEngines.execute({ fileId, text? })`. Follow-ups in `150ef9f`: run requests aimed at a file are neither lost nor run late. MongoDB's `queryFiles.ts` uses it; its workaround is gone. |
+| F17 Engine-scoped header strip in the query editor | P1 | ✅ Fixed in core: `queryEngines.registerEditorHeaderItem({ id, engineId, title, order, render })`, collapsible per file. Host keybindings work inside it; `data-keybinding-scope="input"` is a local opt-out. |
+| F18 JDBC sidebar rebinds other engines' files to `jdbc` | P1 | ✅ Fixed in core: a MIME type claimed by an engine is owned by it. `bindEngine` and `updateFile` reject foreign bindings (the existing binding is kept), restore/registration drops misbound ones, and the JDBC view/selector only act on SQL files. |
 | F19 Editor group steals focus from portalled popups | P3 | ✅ Fixed in core (`7de8251`): the group only takes focus for targets inside its own DOM node. MongoDB's button options still work and can stay. |
 | F20 Grid context menu doesn't name its file | P2 | ✅ Fixed in core (`226cb33`): `TableOutputContextMenuContext` has `fileId` and `engineId`, and `registerProvider` returns a `Disposable`. `when` expressions see them as `tableSelection.fileId` and `tableSelection.engineId`. |
-| F21 Plugins cannot read large cell values | P2 | Open |
-| F22 Warning on a successful query stays behind the grid | P2 | Open |
-| F23 Plugins cannot store a secret | P3 | Open |
-| F24 `@outline-pattern` only works for core's own text types | P2 | Open |
+| F21 Plugins cannot read large cell values | P2 | ✅ Fixed in core for 0.25: `queryEngines.readLargeValue(ref)`, `DEVELOPMENT-PLUGIN.md` §7.8. MongoDB's large-cell "Copy value" can use it once it requires 0.25 |
+| F22 Warning on a successful query stays behind the grid | P2 | ✅ Fixed in core for 0.25: a query that completes without rows and with a warning or error message shows the Text output, unless the user picked an output during the run. Nothing to change in the plugin |
+| F23 Plugins cannot store a secret | P3 | ✅ Fixed in core for 0.25: `settings.storeSecret(plaintext)` (in `settings`, next to `copySecrets`, not a new `security` namespace), `DEVELOPMENT-PLUGIN.md` §7.7. MongoDB's "Fill from connection string" can keep the password once it requires 0.25 |
+| F24 `@outline-pattern` only works for core's own text types | P2 | ✅ Fixed in core for 0.25: both parts, for every type with content category `"text"`, also those registered later, and `hasProvider` counts supplementary providers. Found while testing it: a pattern couldn't contain `\/`, so `//`-comment patterns never matched, and a pattern that can match nothing froze the outline; both fixed |
 | F25 No charts or live dashboards | P2 | Open (needs design): proposal in [`specs/core-timeseries.md`](specs/core-timeseries.md) |
 | F26 No public API for a JDBC dialect's frontend | P1 | Items 1–4 fixed in core (`feat/plugin-api-0.20`): forms from the backend dialect's fields, `context.jdbcDialects`, and the template registries `context.jdbcTreeActions`, `context.symbolActions`, `context.whenExpressions` (4 in `9903535`). Item 5 (plan toggle) fixed in the working tree with no new API. Item 6 moved to F28 (Phase 0.4), decided 2026-11-18. |
 | F27 External JDBC drivers cannot be managed | P1 | ✅ Fixed in core (`bc6f890`): any registered driver, after the user approves its first install. Checked by hand on 2026-11-17 with the MySQL plugin: installed from a zip, driver approved and downloaded from the UI, queries against MariaDB 11.8, no jar copied by hand |
-| F28 Engine-specific API lives in `@queryeer/api` | P1 | Open, with the JDBC move (Phase 0.4). Until then, no new engine-specific members on `PluginContext` |
-| F29 A plugin's frontend can reach its backend only as a query engine | P1 | Fixed in core for 0.23 (uncommitted on `feature/api-0.23.0`): backend `context.actions().register(action, handler)`, frontend `context.backend.invoke(action, payload, { silent, timeoutMs })`, stdio `plugin.invoke`, documented in `DEVELOPMENT-PLUGIN.md` §5.5.1. Found when the Kafka plugin's topic list and connection test would otherwise have gone through payloadbuilder's engine. Kafka uses it; `@queryeer/api` 0.23 isn't on npm yet, so Kafka repeats the `PluginBackend` type (`frontend/src/pluginBackend.ts`) |
+| F28 Engine-specific API lives in `@queryeer/api` | P1 | Partly: 0.24 publishes `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, versioned with `@queryeer/api`. The plugins here still import the engine types from `@queryeer/api` (on `^0.23.0`, MySQL on `^0.20.0`) and move to the engine packages with their next release. The packages only re-export the types, which still live in `@queryeer/api`, and the registries are still `PluginContext` members. Left: the plugin-to-plugin service API, then the definitions move into the packages and the members are deprecated. Until then, no new engine-specific members on `PluginContext` |
+| F29 A plugin's frontend can reach its backend only as a query engine | P1 | ✅ Fixed in core (0.23): backend `context.actions().register(action, handler)`, frontend `context.backend.invoke(action, payload, { silent, timeoutMs })`, stdio `plugin.invoke`, documented in `DEVELOPMENT-PLUGIN.md` §5.5.1. Found when the Kafka plugin's topic list and connection test would otherwise have gone through payloadbuilder's engine. Kafka uses it, with the type from `@queryeer/api` |
 | B1 File session on rebind | P1 | ✅ Fixed in core: `bindEngine` sends a binding-aware `file.change`. Deferred until the next edit when the host cannot resolve the text. |
 | B2 Columns fixed at result-set start | P2 | Open (needs design) |
 | B3 Warning severity | P2 | ✅ Fixed in core: `OutputSeverity.WARNING` / `"warning"` end to end. |
-| B5 Plugin catalogs get no SQL editor services | P2 | Fixed in core for 0.22 (`249cc94c` on `feature/api-0.22.0`): `PayloadbuilderCatalogSqlEditorServices.systemTables()`. MongoDB 0.3.0 uses it (checked in the app 2026-11-22). Found while testing it: quoted names such as `mongo#"db".orders` got no columns (fixed for 0.23, `b8daf934` on `feature/api-0.23.0`), and a view in the database broke `sys#columns` for every collection (fixed in payloadbuilder 1.17, `637a709`). Columns beyond `sys#columns`, looked up per referenced table (MongoDB samples documents), come from `systemTables(TableColumns)` in core 0.23 (uncommitted on `feature/api-0.23.0`). |
+| B5 Plugin catalogs get no SQL editor services | P2 | ✅ Fixed in core for 0.22 (`249cc94c` on `feature/api-0.22.0`): `PayloadbuilderCatalogSqlEditorServices.systemTables()`. MongoDB 0.3.0 uses it (checked in the app 2026-11-22). Found while testing it: quoted names such as `mongo#"db".orders` got no columns (fixed for 0.23, `b8daf934` on `feature/api-0.23.0`), and a view in the database broke `sys#columns` for every collection (fixed in payloadbuilder 1.17, `637a709`). Columns beyond `sys#columns`, looked up per referenced table (MongoDB samples documents), come from `systemTables(TableColumns)` in core 0.23 (uncommitted on `feature/api-0.23.0`). |
 | P1 Payloadbuilder's Mongo catalog can't trust invalid certificates | P3 | ✅ Fixed in payloadbuilder 1.16.0: catalog property `tlsAllowInvalidCertificates`, which MongoDB's catalog sets (2026-11-20) |
 | B4 Runner working directory | P3 | ✅ Fixed in core: `queryeer.builtins.dir` / `QUERYEER_BUILTINS_DIR`. MongoDB's smoke test uses it. |
 | D1 Developer plugin folders | P1 | ✅ Fixed in core (working tree, 2026-11-19): `QUERYEER_DEV_PLUGINS`, `DEVELOPMENT-PLUGIN.md` §8.4 |
 | D2 Public backend restart | P1 | ✅ Fixed in core (working tree, 2026-11-19): command `core.backend.restartAndReload` (Restart Backend and Reload), which reloads the window after the restart |
-| D3 Jar locking on Windows | P2 | Partly fixed in core (working tree, 2026-11-19): the backend loads copies of developer plugin folders. Installed plugins are still loaded in place |
+| D3 Jar locking on Windows | P2 | Partly fixed in core (0.20.0): the backend loads copies of developer plugin folders. Installed plugins are still loaded in place, so an update or uninstall applies on the next start |
 | D4 Watch mode for external plugins | P2 | Partly covered (2026-11-19): under core's `npm run dev`, Vite reloads the window when a developer folder's frontend changes. No watcher for jars; Restart Backend and Reload is in the status bar instead |
 
 ## Frontend (`@queryeer/api`)
@@ -271,17 +268,20 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 - **Missing:** a cell over the backend's inline limit (16 KB by default) reaches the grid as a `QueryLargeValueCell` with a `preview` and a `ref`. The host reads the full value with `queryengine.largeValue.read` (the value preview dialog, Ctrl+C), but `PluginContext` has no way to do the same, so a table context menu item only ever sees the preview.
 - **Use case:** MongoDB's "Copy value as Extended JSON" on a large embedded document. The item is left out for large cells today; "Copy document" works around it by fetching the document again by `_id`, which is not possible for an aggregation's output.
 - **Suggestion:** `queryEngines.readLargeValue(ref): Promise<{ content: string; logicalType: string; contentType?: string }>`, scoped to cells of results the plugin's engine produced.
+- **Fixed in core (0.25):** `queryEngines.readLargeValue(ref)` resolves to `{ ref, content, logicalType, byteLength, contentType? }`. Not scoped to the plugin's engine: frontend plugins share the renderer and could reach the host's read anyway, so the scoping would protect nothing. A value lives until its file runs again, closes, or the backend restarts, so a plugin reads it when the user acts on the cell.
 
 ### F22 (P2): A warning on a successful query stays behind the grid
 - **Missing:** the query editor selects the Text output only when an execution fails (`setPanelSelectedPrimary(…, TEXT_OUTPUT_PRIMARY_ID)` on the failure paths in `core.queryengine/QueryEditorComponent.tsx`), and the Plan output when a plan artifact arrives. A query that completes with a `WARNING` (or `ERROR`) message keeps the grid in front, which then says "No rows returned.", so the explanation is one click away and easy to miss.
 - **Use case:** MongoDB warns when an empty result comes from a collection that does not exist (`{ find: "product" }` when the collection is `products`). The query succeeds, as it does in MongoDB, so the warning is the only hint. JDBC warnings on empty results (e.g. SQL Server messages) would show up the same way.
 - **Suggestion:** on `queryengine.completed`, select the Text output when the execution produced a `warning` or `error` message and returned no rows, unless the user picked an output during the run or a file output is active. Rows still win: a warning next to real results should not hide them.
 - **Not worked around** in the plugin: completing with `features` that leave out `rows` would hide the grid, and failing the query would turn a valid MongoDB read into an error.
+- **Fixed in core (0.25)** as suggested, for every engine: Info messages ("0 rows affected") leave the grid in front.
 
 ### F23 (P3): Plugins cannot store a secret
 - **Missing:** a secret reaches the vault only by typing into the host's `PasswordFieldInput`. A plugin cannot create a secret from a value it already has: `PasswordFieldInputProps` takes a `valueRef` and reports a new ref, and `PluginContext` has no vault access.
 - **Use case:** MongoDB's "Fill from connection string" reads `mongodb://user:password@host/…`. It fills every field but the password and asks the user to type the password again, which they just pasted.
 - **Suggestion:** `security.storeSecret(value): Promise<SecretRefValue>` (prompting for unlock like `PasswordFieldInput` does), or an `initialValue` on `PasswordFieldInput` that it stores as if typed.
+- **Fixed in core (0.25):** `settings.storeSecret(plaintext)`, next to `settings.copySecrets`. It unlocks the vault if needed and always returns a new reference, which a `PasswordFieldInput` showing the row picks up. The secret it supersedes is kept: deleting it could take the password of a row that shares it, or of a setting whose save failed.
 
 ### F24 (P2): `@outline-pattern` only works for core's own text types
 - **Missing:** the custom-pattern outline (`@outline-pattern: /…/` in the first 20 lines, `core.editor/texteditor/outline-providers/custom-pattern-provider.ts`) is registered as a supplementary provider only for a fixed list of core MIME types (`application/json`, `application/sql`, `text/plain`, … in `core.editor/texteditor/plugin.tsx`). A plugin's text type never gets it, even when registered with content category `"text"`, and the provider is not exported for plugins to register themselves.
@@ -289,6 +289,7 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 - **Use case:** `.mongo` files: `// @outline-pattern: /\/\/##(.*)/` with `//## Section` comments, as users do in SQL files with `--`. The directive syntax already accepts `//`.
 - **Suggestion:** register the custom-pattern provider for every MIME type whose content category is `"text"` (including ones registered later by plugins), and let `hasProvider` (or the capability) count supplementary providers too. Alternatively export the provider through the API so plugins can register it for their types.
 - **Plugin side meanwhile:** MongoDB registers its own main outline (one entry per statement), as core does for JSON and SQL. That satisfies the `hasProvider` check, so only the first part is left.
+- **Fixed in core (0.25):** the custom-pattern provider applies to every type with content category `"text"`, also those registered after the text editor activates, and `hasProvider` counts supplementary providers. Two bugs turned up while testing with `.mongo`: a pattern couldn't contain an escaped slash, so `/\/\/##\s*(.*)/` never matched, and a pattern that can match nothing (`/x*/`) froze the outline. Both are fixed. Nothing to change in MongoDB.
 
 ### F25 (P2): No charts or live dashboards
 - **Missing:** any way for a plugin to show values over time. Core has no chart component: `core.graph` draws node-and-edge graphs (query plans), and query outputs are sent once, when a query finishes.
@@ -362,6 +363,8 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
   - the plugin-to-plugin service API in `@queryeer/api`
   - types-only `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, released with their plugins (npm scope decided 2026-11-18, [`specs/v1-milestone.md`](specs/v1-milestone.md) §5 rule 6)
   - the `PluginContext` members above deprecated, then removed per the deprecation policy
+- **Done in 0.24:** `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api` are published with each Queryeer release, versioned with `@queryeer/api` (their trusted publishers were validated by the 0.24 publish). For now they re-export the types from `@queryeer/api`, so a plugin's imports stay the same when the definitions move. The dialects and catalogs here don't use them yet: they still import from `@queryeer/api`, which works until the definitions move, and switch with their next release. When the packages move to this repository, their version continues above core's, and `repository.url` changes for npm provenance.
+- **Left:** the plugin-to-plugin service API, then the definitions and registries move into the packages and the `PluginContext` members are deprecated. Planned after 0.25.
 - **Until then:** no new engine-specific members on `PluginContext`; each one is another change plugin authors make twice.
 
 ## Backend (`backend-api` / protocol)
