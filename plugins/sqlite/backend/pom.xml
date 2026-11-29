@@ -18,7 +18,7 @@
 
     <properties>
         <!-- The Queryeer host APIs and JDBC foundation it builds against -->
-        <queryeer.backend.version>0.21.0</queryeer.backend.version>
+        <queryeer.backend.version>0.24.0</queryeer.backend.version>
         <!-- The driver is never bundled: core's driver service downloads it into libShared. Tests only. -->
         <sqlite.jdbc.version>3.49.1.0</sqlite.jdbc.version>
         <mockito.version>5.23.0</mockito.version>

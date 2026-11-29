@@ -5,7 +5,7 @@ import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
 import type {
   PayloadbuilderCatalogContribution,
   PayloadbuilderCatalogPanelProps
-} from "@queryeer/api/queryengine/PayloadbuilderCatalogExtension";
+} from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type ElasticsearchConnection } from "./connections.js";
 import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, LIST_INDICES_TIMEOUT_MS, PAYLOADBUILDER_PLUGIN_ID } from "./constants.js";
 

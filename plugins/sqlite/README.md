@@ -26,6 +26,6 @@ From the repository root (requires Java 25 and Node 20+; the tests need no Docke
 | `npm run sqlite:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.jdbc.sqlite-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.jdbc.sqlite-<version>/` |
 | `npm run sqlite:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `sqlite:package` once first |
 
-- **Versions it builds against:** as the [MySQL plugin](../mysql/README.md#building): `backend-api`, `backend-contract` and the `provided` JDBC foundation at the root `pom.xml`'s `queryeer.backend.version`. The driver is a test dependency only (`sqlite.jdbc.version` in `backend/pom.xml`).
+- **Versions it builds against:** as the [MySQL plugin](../mysql/README.md#building): `backend-api`, `backend-contract` and the `provided` JDBC foundation at Queryeer 0.24.0 (`queryeer.backend.version` in `backend/pom.xml`). The driver is a test dependency only (`sqlite.jdbc.version` in `backend/pom.xml`).
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **The changelog** is generated from the commits that touch `plugins/sqlite`, as for the [MongoDB plugin](../mongodb/README.md#building), which also describes the development loop with `QUERYEER_DEV_PLUGINS`.

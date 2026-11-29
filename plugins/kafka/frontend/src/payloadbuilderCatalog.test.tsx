@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PayloadbuilderCatalogPanelProps } from "@queryeer/api/queryengine/PayloadbuilderCatalogExtension";
+import type { PayloadbuilderCatalogPanelProps } from "@queryeer/payloadbuilder-api";
 import type { KafkaConnection } from "./connections.js";
 import { ACTION_LIST_TOPICS, LIST_TOPICS_TIMEOUT_MS } from "./constants.js";
 import { kafkaCatalogContribution, resolveRuntimeProperties } from "./payloadbuilderCatalog.js";

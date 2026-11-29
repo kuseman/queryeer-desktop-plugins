@@ -9,7 +9,8 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@queryeer/api": "^0.20.0",
+    "@queryeer/api": "^0.24.0",
+    "@queryeer/jdbc-api": "^0.24.0",
     "@types/node": "^22.20.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3",

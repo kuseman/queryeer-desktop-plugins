@@ -13,7 +13,8 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@queryeer/api": "^0.23.0",
+    "@queryeer/api": "^0.24.0",
+    "@queryeer/jdbc-api": "^0.24.0",
     "@types/node": "^22.20.1",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",

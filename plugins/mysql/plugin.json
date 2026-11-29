@@ -9,7 +9,7 @@
   "dependencies": [
     {
       "id": "queryengine.jdbc",
-      "version": ">=0.20.0 <1.0.0"
+      "version": ">=0.24.0 <1.0.0"
     }
   ],
   "providesCapabilities": [
@@ -25,6 +25,6 @@
   "frontend": {
     "entryModule": "./frontend/dist/index.js",
     "moduleFormat": "esm",
-    "apiVersion": ">=0.20.0 <1.0.0"
+    "apiVersion": ">=0.24.0 <1.0.0"
   }
 }
