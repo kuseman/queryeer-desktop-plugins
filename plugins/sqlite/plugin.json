@@ -3,9 +3,11 @@
   "schemaVersion": 1,
   "id": "com.queryeer.jdbc.sqlite",
   "name": "SQLite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SQLite dialect for Queryeer Desktop's JDBC query engine",
-  "categories": ["jdbc-dialect"],
+  "categories": [
+    "jdbc-dialect"
+  ],
   "dependencies": [
     {
       "id": "queryengine.jdbc",
