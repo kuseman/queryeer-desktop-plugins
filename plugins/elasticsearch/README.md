@@ -36,8 +36,8 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 | `npm run elasticsearch:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.elasticsearch-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.elasticsearch-<version>/` |
 | `npm run elasticsearch:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `elasticsearch:package` once first |
 
-- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and the root `pom.xml`'s `payloadbuilder.version` for the bundled `payloadbuilder-catalog-es`.
+- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-es`.
 - **Bundled:** the catalog and its libraries (httpclient5, Jackson, mustache). The plugin's own actions read Elasticsearch's answers with that Jackson.
-- **`@queryeer/api` 0.23.0** from npm.
+- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package; the imports are types only, so the plugin still runs on Queryeer 0.23.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.

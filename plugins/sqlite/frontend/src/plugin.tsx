@@ -1,7 +1,7 @@
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import { fileUriToPath } from "@queryeer/api/files/Resolvers";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
-import type { JdbcManagedDriverContribution } from "@queryeer/api/queryengine/JdbcDriverExtension";
+import type { JdbcManagedDriverContribution } from "@queryeer/jdbc-api";
 import { DIALECT_ID, PLUGIN_ID, SQLITE_EXTENSIONS, SQLITE_MIME_TYPE } from "./constants.js";
 import { SqliteWelcomeEditor } from "./SqliteWelcomeEditor.js";
 import styles from "./styles.css";

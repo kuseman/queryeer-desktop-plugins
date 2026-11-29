@@ -18,7 +18,7 @@ The first-milestone design is agreed (see [Design](#design)).
 - editor support in `.mongo` files: completion (collections, methods, operators, stages, and fields from the explorer's sample), hover, parameter hints, and the backend parser's errors as diagnostics
 - payloadbuilder's `mongodb` catalog over the plugin's connections, when payloadbuilder is installed (see [PayloadBuilder catalog](#payloadbuilder-catalog))
 
-It needs Queryeer Desktop 0.23 or later. It builds against `@queryeer/api` 0.23.0 from npm and `backend-api` 0.23.0 from Maven Central. The explorer, query bar and later work are tracked in [TODO.md](TODO.md); the changelog is generated from commit subjects (see [Building](#building)).
+It needs Queryeer Desktop 0.23 or later. It builds against `@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24 from npm (types only, so it still runs on 0.23) and `backend-api` 0.23.0 from Maven Central. The explorer, query bar and later work are tracked in [TODO.md](TODO.md); the changelog is generated from commit subjects (see [Building](#building)).
 
 Missing host APIs found along the way are tracked in [API-GAPS.md](../../API-GAPS.md).
 
@@ -284,7 +284,7 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 
 To get a database that exercises the explorer and query bar, run [`scripts/seed-showcase.js`](scripts/seed-showcase.js) with `mongosh` against a local server. It creates `qmongo_showcase` with made-up data; see the script's header for what it covers.
 
-The plugin API comes from public registries: `@queryeer/api` from npm and `backend-api` / `backend-contract` from Maven Central. Between releases, the root `pom.xml` may point at an unreleased `-SNAPSHOT` (of Queryeer or payloadbuilder) from Sonatype's snapshot repository. No Queryeer Desktop checkout is needed to build or test; only `mongodb:smoke` uses one.
+The plugin API comes from public registries: `@queryeer/api` from npm and `backend-api` / `backend-contract` from Maven Central. Between releases, `backend/pom.xml` may point at an unreleased `-SNAPSHOT` (of Queryeer or payloadbuilder) from Sonatype's snapshot repository. No Queryeer Desktop checkout is needed to build or test; only `mongodb:smoke` uses one.
 
 The plugin version lives in three places, which `shared/scripts/plugin-version.mjs` checks against each other (CI runs it):
 - `plugins/mongodb/plugin.json`

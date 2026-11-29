@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
-import type { PayloadbuilderCatalogPanelProps } from "@queryeer/api/queryengine/PayloadbuilderCatalogExtension";
+import type { PayloadbuilderCatalogPanelProps } from "@queryeer/payloadbuilder-api";
 import type { ElasticsearchConnection } from "./connections.js";
 import { ACTION_LIST_INDICES, ACTION_TEST_CONNECTION, LIST_INDICES_TIMEOUT_MS, TEST_CONNECTION_TIMEOUT_MS } from "./constants.js";
 import { elasticsearchCatalogContribution, matchIndices, resolveRuntimeProperties } from "./payloadbuilderCatalog.js";

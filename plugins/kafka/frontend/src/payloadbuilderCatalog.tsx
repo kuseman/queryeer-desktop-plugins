@@ -4,7 +4,7 @@ import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type {
   PayloadbuilderCatalogContribution,
   PayloadbuilderCatalogPanelProps
-} from "@queryeer/api/queryengine/PayloadbuilderCatalogExtension";
+} from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type KafkaConnection } from "./connections.js";
 import { ACTION_LIST_TOPICS, CONNECTIONS_SETTING_ID, KAFKA_CATALOG_ID, LIST_TOPICS_TIMEOUT_MS, PAYLOADBUILDER_PLUGIN_ID } from "./constants.js";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";

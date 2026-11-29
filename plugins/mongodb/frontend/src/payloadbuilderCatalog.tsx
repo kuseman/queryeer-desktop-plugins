@@ -4,7 +4,7 @@ import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type {
   PayloadbuilderCatalogContribution,
   PayloadbuilderCatalogPanelProps
-} from "@queryeer/api/queryengine/PayloadbuilderCatalogExtension";
+} from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type MongoConnection } from "./connections.js";
 import { CONNECTIONS_SETTING_ID } from "./constants.js";
 
