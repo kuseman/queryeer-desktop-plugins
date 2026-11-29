@@ -121,6 +121,15 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
 
+      # The Maven the wrapper runs (.mvn/wrapper/maven-wrapper.properties). Downloaded from Maven Central on every run,
+      # it failed whenever Central rate-limited the runner; the key changes only with the Maven version.
+      # shared/scripts/mvnw.mjs retries the download when the cache is cold
+      - name: Cache Maven wrapper
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
