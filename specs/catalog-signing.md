@@ -1,6 +1,6 @@
 # Catalog signing
 
-Status: signing is live since 2026-11-28, and Queryeer's release verifies it from 0.25. Actions are pinned and permissions are read-only by default in both repositories, and Queryeer checks plugin ZIPs before extracting them (0.25). What is left waits for the marketplace. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
+Status: signing is live since 2026-11-28, and Queryeer's release verifies it from 0.25. Actions are pinned and permissions are read-only by default in both repositories, and Queryeer checks plugin ZIPs before extracting them (0.25). Queryeer reads and verifies it in the app, and checks ZIPs installed by hand against it, from 0.26 (queryeer-desktop#239). What is left is the third-party trust model. Tracked in queryeer-desktop#234 (Queryeer's side) and #14 (this repository's side).
 
 ## Why
 
@@ -84,7 +84,7 @@ Where the catalog is read:
   - a valid signature, the rotated (backup) key;
   - a tampered catalog, the wrong key, an unknown key id, a missing signature.
 
-### Installing a ZIP by hand (with the marketplace work)
+### Installing a ZIP by hand (since 0.26)
 
 The app hashes the ZIP and looks up its id and version in the signed catalog:
 
@@ -94,6 +94,7 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
 | Mismatch | id and version are in the catalog, the sha256 differs | Blocks the install: the file was changed |
 | Unverified | not in the catalog (third-party plugin, dev build), or the catalog can't be fetched (offline) | Shows "Unverified source" with the id and sha256; installs only after the user confirms |
 
+- **Ids** are compared as install folders compare them (trimmed, without case): a catalog plugin under an id spelled differently is a mismatch. A changed copy under a version the catalog doesn't have is unverified, so the dialog is what stands between it and the install; it shows the id, version and sha256, and only that file is installed.
 - **Offline verification:** a detached `.sig` per ZIP, signed with the same keys, would let the app verify without the catalog. Add it only if offline installs turn out to matter.
 - **Third-party publishers:** whether the maintainer signs them after review, or publishers get their own keys endorsed by ours (TUF-style delegation), is decided with the marketplace design.
 
@@ -127,4 +128,4 @@ The app hashes the ZIP and looks up its id and version in the signed catalog:
    - this document's runbook, checked against the real setup.
 2. **Queryeer:** the verifier in `bundle-plugins.mjs`, and `readSource` hardening.
 3. **Both:** action pinning and permissions, and extraction limits in Queryeer (done).
-4. **The marketplace:** the same verifier in the app, the manual-install outcomes above, and the third-party trust model.
+4. **The marketplace:** the same verifier in the app and the manual-install outcomes above are done in Queryeer 0.26 (queryeer-desktop#239). The third-party trust model is still open.
