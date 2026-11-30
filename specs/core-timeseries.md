@@ -1,6 +1,6 @@
 # Spec: Live time series and dashboards in core (`core.timeseries`)
 
-Status: proposal, 2026-11-16. Not started. Summarised as F25 in [`API-GAPS.md`](../API-GAPS.md).
+Status: proposal, 2026-11-16; target Queryeer 0.26 (2026-11-30), with the MongoDB overview (§8) built against the 0.26 snapshot before 0.26 is released. Not started. Summarised as F25 in [`API-GAPS.md`](../API-GAPS.md). The open questions (§9) were decided on 2026-11-30.
 
 Written in this repository because the plugins here are its first users. Once core accepts it, it moves to the Queryeer Desktop repository and this file links there.
 
@@ -102,7 +102,7 @@ A third panel kind shows the latest table of a sample, replaced on each poll:
 ```
 
 How a plugin uses it:
-- The `sample` function calls the plugin's own backend: `queryEngines.invoke({ engineId, action: "serverStatusSample", payload })`. That already exists, so v1 needs no backend or protocol change.
+- The `sample` function calls the plugin's own backend: `context.backend.invoke("serverStatus.sample", payload, { signal })`, a plugin action (since 0.23, `DEVELOPMENT-PLUGIN.md` §5.5.1). That already exists, so v1 needs no backend or protocol change. `invoke` takes no signal today (`PluginBackendInvokeOptions` has `silent` and `timeoutMs`): v1 adds `signal`, which stops waiting (the backend action isn't cancelled, as with `timeoutMs`), and core discards a sample that arrives after an abort.
 - The plugin decides what a sample contains. Core never knows it is MongoDB.
 
 Also exported, for plugins that want a chart inside their own UI: `components.TimeSeriesChart` with the same panel props and a `series` input, without the polling.
@@ -157,7 +157,10 @@ Opened from the explorer: "Overview" on a connection. One `serverStatus` per pol
 
 ## 9. Open questions
 
-1. A dashboard tab as a new editor type, or a `layout.registerEditor` the plugin owns with `components.Dashboard` inside? A core editor type gets restore-on-restart and tab handling for free. Suggested: a core editor type, restored closed (empty history) with a "Start" button.
-2. Should dashboards be savable as files (e.g. `.qdash`), so users can keep their own? Not in v1, but it decides whether `DashboardDefinition` must be JSON-serialisable (then `sample` becomes `{ engineId, action, payload }` instead of a function).
-3. One chart library for this and a future `output.chart`, or let the result-chart pick its own? Suggested: one.
-4. Should the interval be user-adjustable per dashboard (1 s / 5 s / 15 s)? Suggested: yes, with the plugin's value as default.
+Decided 2026-11-30:
+
+1. A dashboard tab as a new editor type, or a `layout.registerEditor` the plugin owns with `components.Dashboard` inside? A core editor type gets restore-on-restart and tab handling for free. **Decided:** a core editor type, restored closed (empty history) with a "Start" button.
+   - Restoring needs the definition again after a restart, when the plugin's `openDashboard` call is gone. So a plugin registers a factory by dashboard kind (`timeseries.registerDashboard(kind, (params) => DashboardDefinition)`), and `openDashboard(kind, params)` opens one; the tab stores only `kind` and `params` (e.g. the connection id).
+2. Should dashboards be savable as files (e.g. `.qdash`), so users can keep their own? **Decided:** not in v1, so `sample` stays a function. The factory above keeps a later `{ engineId, action, payload }` form open.
+3. One chart library for this and a future `output.chart`, or let the result-chart pick its own? **Decided:** one, uPlot.
+4. Should the interval be user-adjustable per dashboard (1 s / 5 s / 15 s)? **Decided:** yes, with the plugin's value as default.
