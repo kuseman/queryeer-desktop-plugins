@@ -5,7 +5,7 @@ Status: format 1, implemented 2026-11-24. The catalog is published from this rep
 The catalog is one JSON file that lists every released plugin version with where to download it and its sha256. It is the contract between plugin distribution and its readers:
 
 - **Queryeer Desktop's release** reads it to pick the plugins it bundles (queryeer-desktop#228): the newest compatible version of each bundled plugin, downloaded and checked at release time.
-- **Queryeer** reads it later to list plugins and offer updates (the marketplace, [v1 milestone](v1-milestone.md) Phase 2).
+- **Queryeer** reads it since 0.26 to list plugins and offer updates (the marketplace, [v1 milestone](v1-milestone.md) Phase 2).
 
 Readers never call GitHub's release API and never use `/releases/latest`, which GitHub keeps per repository, not per plugin.
 
@@ -96,9 +96,16 @@ Implemented by `queryeer-desktop/packages/app/scripts/bundle-plugins.mjs`, for t
 4. Write the ZIPs and `bundled-plugins.lock.json` (`{ "schemaVersion": 1, "plugins": [{ "id", "version", "file", "sha256", "url" }] }`, `file` being the ZIP's name next to the lock), which ship with the release. One job of the release picks them, and every platform build copies that bundle, so all platforms ship the same versions. The recover workflows republish the release's installers and never pick again.
 5. A bundled plugin can only use core API that was already released, because core publishes its Maven and npm API in the same release run. A plugin that needs new core API is bundled from the next core release on.
 
-### Queryeer (updates and the marketplace, later)
+### Queryeer (updates and available plugins, since 0.26)
 
-The same steps without the release: offer the newest compatible version that is newer than the installed one. The README's open questions still apply: prerelease opt-in, rollback and downgrades, and the catalog's trust model.
+Implemented by `queryeer-desktop/packages/app/src/main/plugins/marketplace-service.ts` (queryeer-desktop#239), with the release's compatibility rules (`catalog-compatibility.ts`, shared with `bundle-plugins.mjs`):
+
+1. Read the catalog and its signature from the same URL as the release; use it only when the signature verifies. Keep the last verified catalog for when the catalog can't be read, and never replace it with one whose `generatedAt` is older.
+2. For each plugin, take the newest version that is not a prerelease and is compatible: `frontend.apiVersion` against the app's version, required dependencies against the installed version of that plugin (a plugin in the catalog that isn't installed can't be had; core's plugins carry the app's version), `backend.minJavaVersion` against the backend's Java when it can be told.
+3. Offer it as an update when it is newer than the installed version, and list plugins that aren't installed. Nothing is installed without the user asking.
+4. Download the ZIP, check it against `sha256` and `size`, check that its `plugin.json` has the plugin's id and the version, and install it like a ZIP installed by hand.
+
+Still open: prerelease opt-in, rollback and downgrades, third-party plugins, and a maximum age for a catalog (a mirror that keeps serving an old signed catalog hides updates).
 
 ## Trust
 

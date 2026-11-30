@@ -11,7 +11,7 @@ Signing the catalog makes Queryeer trust a plugin only if its catalog entry was 
 Where the catalog is read:
 
 - **Queryeer Desktop's release** reads it to pick the plugins it bundles. Since 0.24 this is the only reader.
-- **The marketplace** will read it in the app (not built yet); it uses the same verification.
+- **Queryeer** reads it in the app since 0.26, to offer updates and list plugins (queryeer-desktop#239); it uses the same verification.
 
 ## Keys
 
