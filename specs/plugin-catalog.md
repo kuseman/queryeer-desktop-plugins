@@ -56,7 +56,7 @@ https://kuseman.github.io/queryeer-desktop-plugins/catalog/list.json
 - A plugin's `name` and `description` are its newest stable version's, or the newest version's when it has no stable one.
 - What a plugin is comes from its manifest's `categories` (`queryengine`, `jdbc-dialect`, `payloadbuilder-catalog`, …; the first is primary), so a reader groups and filters by it without a field of its own. Queryeer shows a plugin without categories as Other.
 - `manifest` is the `plugin.json` inside that version's ZIP, without `$schema`.
-  - Compatibility is read from it, without downloading the ZIP: `dependencies` (with version ranges), `requiredCapabilities`, `frontend.apiVersion`, `backend.minJavaVersion`.
+  - Compatibility is read from it, without downloading the ZIP: `dependencies` (with version ranges), `requiredCapabilities`, `frontend.apiVersion`, `backend.apiVersion` (read since Queryeer 0.26), `backend.minJavaVersion`.
   - A reader evaluates it with the same rules as an installed plugin's manifest, so the two never disagree. That is why the catalog has no `minApiVersion` of its own, unlike the first draft in the README.
 - `sha256` is the ZIP's, in lowercase hex, and `size` its length in bytes.
 - **Compatible changes** within format 1 only add optional fields. Readers ignore fields they don't know. A reader that finds a higher `schemaVersion` treats the catalog as unavailable rather than guessing.
@@ -89,7 +89,7 @@ Implemented by `queryeer-desktop/packages/app/scripts/bundle-plugins.mjs`, for t
 1. Read the catalog. Fail the release when it can't be read or its `schemaVersion` is unknown.
 2. For each bundled plugin id, take the newest version that:
    - is not a prerelease
-   - is compatible with the app being released, by its `manifest`: `frontend.apiVersion` and the version ranges of required dependencies against the release version (a dependency on another bundled plugin against the version chosen for it), and `backend.minJavaVersion` against the Java the release ships. `requiredCapabilities` aren't checked.
+   - is compatible with the app being released, by its `manifest`: `frontend.apiVersion`, `backend.apiVersion` (since 0.26) and the version ranges of required dependencies against the release version (a dependency on another bundled plugin against the version chosen for it), and `backend.minJavaVersion` against the Java the release ships. `requiredCapabilities` aren't checked.
 
    A plugin that isn't in the catalog or has no compatible version fails the release, so release a plugin before the core release that bundles it.
 3. Download the ZIP from `url` and check it against `sha256` and `size`; fail the release on a mismatch.
@@ -101,7 +101,7 @@ Implemented by `queryeer-desktop/packages/app/scripts/bundle-plugins.mjs`, for t
 Implemented by `queryeer-desktop/packages/app/src/main/plugins/marketplace-service.ts` (queryeer-desktop#239), with the release's compatibility rules (`catalog-compatibility.ts`, shared with `bundle-plugins.mjs`):
 
 1. Read the catalog and its signature from the same URL as the release; use it only when the signature verifies. Keep the last verified catalog for when the catalog can't be read, and never replace it with one whose `generatedAt` is older.
-2. For each plugin, take the newest version that is not a prerelease and is compatible: `frontend.apiVersion` against the app's version, required dependencies against the installed version of that plugin (a plugin in the catalog that isn't installed can't be had; core's plugins carry the app's version), `backend.minJavaVersion` against the backend's Java when it can be told.
+2. For each plugin, take the newest version that is not a prerelease and is compatible: `frontend.apiVersion` and `backend.apiVersion` (since 0.26) against the app's version, required dependencies against the installed version of that plugin (a plugin in the catalog that isn't installed can't be had; core's plugins carry the app's version), `backend.minJavaVersion` against the backend's Java when it can be told.
 3. Offer it as an update when it is newer than the installed version, and list plugins that aren't installed. Nothing is installed without the user asking.
 4. Download the ZIP, check it against `sha256` and `size`, check that its `plugin.json` has the plugin's id and the version, and install it like a ZIP installed by hand.
 
