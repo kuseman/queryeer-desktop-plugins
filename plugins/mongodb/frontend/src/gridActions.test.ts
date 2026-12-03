@@ -27,7 +27,7 @@ describe("reading grid cells", () => {
     expect(readCell(col("customer", "object"), "{\"name\": \"A\"}")).toEqual({ kind: "json", json: "{\"name\": \"A\"}" });
     expect(readCell(col("payload", "any"), "{\"a\": 1}", ["object", "string"])).toEqual({ kind: "json", json: "{\"a\": 1}" });
     expect(readCell(col("payload", "any"), "{not json", ["object", "string"])).toEqual(scalar("string", "{not json"));
-    expect(readCell(col("big", "object"), { kind: "largeValue", logicalType: "json", byteLength: 99999, preview: "{", ref: "r1" })).toEqual({ kind: "large" });
+    expect(readCell(col("big", "object"), { kind: "largeValue", logicalType: "json", byteLength: 99999, preview: "{", ref: "r1" })).toEqual({ kind: "large", ref: "r1", json: true });
   });
 
   it("writes values as relaxed Extended JSON", () => {
@@ -81,6 +81,13 @@ describe("grid context menu", () => {
     return [];
   });
   const writeText = vi.fn(async (_text: string) => {});
+  const readLargeValue = vi.fn(async (ref: string) => {
+    const contents: Record<string, string> = { "r-doc": "{\"n\": {\"$numberLong\": \"9007199254740993\"}}", "r-text": "a long note" };
+    if (!(ref in contents)) {
+      throw new Error(`Unknown large value '${ref}'`);
+    }
+    return { ref, logicalType: "", byteLength: 20_000, content: contents[ref] };
+  });
 
   const context = {
     files: {
@@ -94,7 +101,7 @@ describe("grid context menu", () => {
     },
     commands: { executeCommand },
     notifications: { notify },
-    queryEngines: { invoke }
+    queryEngines: { invoke, readLargeValue }
   } as unknown as PluginContext;
 
   const columns = [col("_id", "string"), col("status", "string")];
@@ -102,15 +109,15 @@ describe("grid context menu", () => {
     0: ["65a000000000000000000001", "paid"],
     1: ["65a000000000000000000002", "new"]
   };
-  const menu = (cells: Array<[number, number]>): TableOutputContextMenuContext => ({
+  const menu = (cells: Array<[number, number]>, cellColumns = columns, cellRows = rows): TableOutputContextMenuContext => ({
     resultSetIndex: 0,
-    columns,
+    columns: cellColumns,
     fileId: "f1",
     engineId: "mongodb",
-    cellValuesByRow: rows,
+    cellValuesByRow: cellRows,
     selection: {
       hasSelection: cells.length > 0,
-      selectedCells: cells.map(([rowIndex, columnIndex]) => ({ rowIndex, columnIndex, value: rows[rowIndex][columnIndex] })),
+      selectedCells: cells.map(([rowIndex, columnIndex]) => ({ rowIndex, columnIndex, value: cellRows[rowIndex][columnIndex] })),
       selectedRowIndexes: [...new Set(cells.map(([row]) => row))],
       selectedColumnIndexes: [...new Set(cells.map(([, column]) => column))],
       isSingleColumnSelection: new Set(cells.map(([, column]) => column)).size === 1,
@@ -183,6 +190,30 @@ describe("grid context menu", () => {
     const copied = JSON.parse(writeText.mock.calls.at(-1)![0]) as Array<{ _id: { $oid: string } }>;
     expect(copied.map((document) => document._id.$oid)).toEqual(["65a000000000000000000001", "65a000000000000000000002"]);
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ action: ACTION_DOCUMENTS }), { silent: true });
+  });
+
+  it("copies a large value read from the host, and says so when the host no longer has it", async () => {
+    ownedBar();
+    const large = (ref: string, logicalType: string) => ({ kind: "largeValue", logicalType, byteLength: 20_000, preview: "…", ref });
+    const largeColumns = [col("_id", "string"), col("payload", "any"), col("note", "string")];
+    const largeRows: Record<number, unknown[]> = { 0: ["65a000000000000000000001", large("r-doc", "json"), large("r-text", "text")], 1: ["65a000000000000000000002", large("r-gone", "json"), null] };
+    const copyValue = async (row: number, column: number) => (await itemsFor(context, menu([[row, column]], largeColumns, largeRows))).find((item) => item.label === "Copy value as Extended JSON");
+
+    // An embedded document as the server wrote it, even in a column of mixed types, so long integers keep every digit
+    await (await copyValue(0, 1))!.run();
+    expect(writeText).toHaveBeenLastCalledWith("{\"n\": {\"$numberLong\": \"9007199254740993\"}}");
+    await (await copyValue(0, 2))!.run();
+    expect(writeText).toHaveBeenLastCalledWith("\"a long note\"");
+
+    writeText.mockClear();
+    await (await copyValue(1, 1))!.run();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ severity: "warning", message: expect.stringContaining("Run the query again") }));
+
+    // Before Queryeer 0.25 a large value can't be read, so it isn't offered
+    const older = { ...context, queryEngines: { invoke } } as unknown as PluginContext;
+    const labels = (await itemsFor(older, menu([[0, 1]], largeColumns, largeRows))).map((item) => item.label);
+    expect(labels).not.toContain("Copy value as Extended JSON");
   });
 
   it("stays out of other engines' grids", async () => {

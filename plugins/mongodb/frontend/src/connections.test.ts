@@ -49,18 +49,18 @@ describe("parseConnectionString", () => {
           defaultDatabase: "shop",
           options: "replicaSet=rs0&readPreference=secondary"
         },
-        hadPassword: true
+        password: "s3cr:t"
       });
   });
 
   it("follows the driver's defaults for SRV, TLS and the authentication database", () => {
     const srv = parseConnectionString("mongodb+srv://reader@cluster0.example.mongodb.net/reports");
-    expect(srv).toMatchObject({ fields: { srv: true, tls: true, authDatabase: "reports", defaultDatabase: "reports" }, hadPassword: false });
+    expect(srv).toMatchObject({ fields: { srv: true, tls: true, authDatabase: "reports", defaultDatabase: "reports" }, password: undefined });
     expect(parseConnectionString("mongodb+srv://cluster0.example.mongodb.net/?tls=false")).toMatchObject({ fields: { tls: false } });
     expect(parseConnectionString("mongodb://u@h/?ssl=true&tlsInsecure=true")).toMatchObject({ fields: { tls: true, tlsAllowInvalidCertificates: true, authDatabase: "admin" } });
     expect(parseConnectionString("mongodb://h:27017")).toEqual({
       fields: { hosts: "h:27017", srv: false, tls: false, tlsAllowInvalidCertificates: false, username: undefined, authDatabase: undefined, defaultDatabase: undefined, options: undefined },
-      hadPassword: false
+      password: undefined
     });
   });
 

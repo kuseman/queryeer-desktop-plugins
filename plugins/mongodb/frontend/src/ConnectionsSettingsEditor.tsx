@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
+import type { SecretRefValue } from "@queryeer/api/security/Security";
 import {
   cloneConnection,
   connectionLabel,
@@ -23,10 +24,15 @@ type Props = {
   testConnection: (connection: Record<string, unknown>) => Promise<TestConnectionResult>;
   /** The host's `settings.copySecrets`, so a clone gets its own copy of the password. */
   copySecrets: CopySecrets;
+  /**
+   * The host's `settings.storeSecret` (Queryeer 0.25+), so a pasted connection string's password goes to the vault;
+   * undefined on an older Queryeer, where the user types it into Password.
+   */
+  storeSecret?: (plaintext: string) => Promise<SecretRefValue>;
 };
 
 /** MongoDB connections in the host's list/detail settings editor, with plugin-rendered detail fields. */
-export function ConnectionsSettingsEditor({ value, readonly, setValue, components, testConnection, copySecrets }: Props): JSX.Element {
+export function ConnectionsSettingsEditor({ value, readonly, setValue, components, testConnection, copySecrets, storeSecret }: Props): JSX.Element {
   const { CollectionSettingsListEditor, PasswordFieldInput, useCollectionSettingsPersistence } = components;
   const [rows, setRows] = useState<MongoConnection[]>(() => parseConnections(value));
   const [selectedId, setSelectedId] = useState<string | undefined>(() => rows[0]?.connectionId);
@@ -100,22 +106,45 @@ export function ConnectionsSettingsEditor({ value, readonly, setValue, component
     }
     const errors = validateConnection(selected);
     const test = testState[selected.connectionId];
-    const fill = (uri: string): void => {
+    const fill = async (uri: string): Promise<void> => {
+      const connectionId = selected.connectionId;
       const parsed = parseConnectionString(uri);
       if ("error" in parsed) {
-        setUriNotice({ connectionId: selected.connectionId, error: true, text: parsed.error });
+        setUriNotice({ connectionId, error: true, text: parsed.error });
         return;
       }
-      // Every field the string covers is replaced, so fields it leaves out are cleared rather than kept from before
-      update(selected.connectionId, { username: undefined, authDatabase: "admin", defaultDatabase: undefined, options: undefined, ...parsed.fields });
+      // Every field the string covers is replaced, so fields it leaves out are cleared rather than kept from before.
+      // The other fields are filled at once, whatever happens to the password.
+      update(connectionId, { username: undefined, authDatabase: "admin", defaultDatabase: undefined, options: undefined, ...parsed.fields });
       setUriDraft("");
-      setUriNotice({
-        connectionId: selected.connectionId,
-        error: false,
-        text: parsed.hadPassword
-          ? "Filled from the connection string. Type its password into Password below: passwords are kept in the vault, so it was not copied."
-          : "Filled from the connection string."
-      });
+      if (parsed.password === undefined) {
+        setUriNotice({ connectionId, error: false, text: "Filled from the connection string." });
+        return;
+      }
+      if (!storeSecret) {
+        setUriNotice({
+          connectionId,
+          error: false,
+          text: "Filled from the connection string. Type its password into Password below: this Queryeer can't store it in the vault for you."
+        });
+        return;
+      }
+      setUriNotice({ connectionId, error: false, text: "Filled from the connection string. Storing its password in the vault…" });
+      try {
+        const password = await storeSecret(parsed.password);
+        // `update` builds on the latest rows, so rows changed while the vault asked to be unlocked are kept
+        if (rowsRef.current.some((row) => row.connectionId === connectionId)) {
+          update(connectionId, { password });
+        }
+        setUriNotice({ connectionId, error: false, text: "Filled from the connection string, password included." });
+      } catch {
+        // Not unlocked, or not stored: the host has already said why
+        setUriNotice({
+          connectionId,
+          error: false,
+          text: "Filled from the connection string, except the password: it wasn't stored in the vault. Type it into Password below."
+        });
+      }
     };
     const notice = uriNotice?.connectionId === selected.connectionId ? uriNotice : undefined;
     return (
@@ -128,13 +157,13 @@ export function ConnectionsSettingsEditor({ value, readonly, setValue, component
               const pasted = e.clipboardData.getData("text");
               if (pasted.trim()) {
                 e.preventDefault();
-                fill(pasted);
+                void fill(pasted);
               }
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && uriDraft.trim()) {
                 e.preventDefault();
-                fill(uriDraft);
+                void fill(uriDraft);
               }
             }} />
           {notice && <div className={notice.error ? "qmongo-error" : "qmongo-muted"} role="status">{notice.text}</div>}
