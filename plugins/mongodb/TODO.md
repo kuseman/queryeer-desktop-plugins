@@ -81,13 +81,13 @@ Through the public `tableOutputContextMenu`.
   - Types come from the column, and from the field sample for what the grid cannot tell apart: an ObjectId arrives as hex text, so a 24-hex value is an ObjectId only in a field sampled as one
 - [x] **Copy value as Extended JSON** for one cell (relaxed: `{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`; embedded documents as the server wrote them)
 - [x] **Copy document(s) as Extended JSON** for the selected rows: fetched again by `_id` (`mongodb.documents`), so the copy is the whole document, not just the shown fields. When that is not possible (no `_id` column, an aggregation's output), it is rebuilt from the cells, leaving out null cells.
-- [ ] Large cells (over 16 KB) have no "Copy value": plugins only get a preview (API-GAPS.md F21)
+- [x] **Copy value** for large cells (over 16 KB): read whole with `queryEngines.readLargeValue` when the item is picked (Queryeer 0.25, API-GAPS.md F21). An embedded document is copied as the server wrote it; a value the host no longer keeps (the file ran again or closed, or the backend restarted) says to run the query again. Not offered on an older Queryeer (#18)
 
 ## 4. Small polish
 
 - [x] **Connection colour**, like JDBC connections: an optional `#rrggbb` `color` per connection (swatch and clear in the connection editor; the backend ignores it), shown on the "connection | database" status label and as an accent bar on the connection's tabs (`layout.registerTabHeaderStyle`, own `qmongo-tab-accent` class matching JDBC's)
 - [x] Warn when an empty result comes from a collection that does not exist (MongoDB returns nothing instead of an error), with a "Did you mean" for names up to 2 edits away. One `listCollections`, only after empty find / aggregate / count / distinct results.
-- [x] **Fill from connection string**: paste a `mongodb://` / `mongodb+srv://` string in the connection editor to fill hosts, SRV, username, authentication database (driver rules: `authSource`, else the path database, else `admin`), default database, TLS flags and the remaining options. The string is applied at once and not kept. A password in it is left out with a note to type it into Password: plugins cannot write to the vault (API-GAPS.md F23).
+- [x] **Fill from connection string**: paste a `mongodb://` / `mongodb+srv://` string in the connection editor to fill hosts, SRV, username, authentication database (driver rules: `authSource`, else the path database, else `admin`), default database, TLS flags and the remaining options. The string is applied at once and not kept. A password in it goes to the vault with `settings.storeSecret` (Queryeer 0.25, API-GAPS.md F23), which asks to unlock it if needed, and Password holds its reference. If the vault isn't unlocked, or on an older Queryeer, the other fields are filled and a note says to type the password (#18).
 - [x] **Templates** menu in the query bar (also while it is off): find, aggregate, count and distinct on the current collection, replacing the editor text (Ctrl+Z undoes). Not as new-file content: any text in a new file would turn the query bar off.
   - Each as a JSON command and as a shell statement (`countDocuments` in shell form); collection names that are not dotted identifiers use `db.getCollection("…")`. `ShellParserTest.shellTemplatesMatchTheirJsonTwins` checks that both forms run the same command.
 - [x] Changelog generated from this plugin's commits since each `mongodb/v*` tag (`shared/scripts/generate-changelog.mjs`), packaged into the backend JAR and registered with `context.changelogs()` so it shows in the About dialog
@@ -104,7 +104,7 @@ Through the public `tableOutputContextMenu`.
 - [ ] Maybe: an option for the query bar to write shell syntax instead of JSON
 - [ ] Maybe: show the command a shell statement was sent as (info message), e.g. when learning or debugging
 - [x] Outline for `.mongo` files (`mongoOutline.ts`): one entry per statement in either form ("find orders", "count campaign-variantsku", "runCommand dbStats"), with ranges for jumping to it
-- [ ] `@outline-pattern` sections (`// @outline-pattern: /\/\/##(.*)/`): blocked on core, API-GAPS.md F24. Core registers its custom-pattern outline only for its own MIME types; once it covers text types registered by plugins, it combines with the statement outline without changes here.
+- [x] `@outline-pattern` sections (`// @outline-pattern: /\/\/##\s*(.*)/` lists `//## Section` lines): Queryeer 0.25 adds them to every text type, `.mongo` included, above the statement outline, with no change here (API-GAPS.md F24, #18)
 
 ## 6. Explain view
 

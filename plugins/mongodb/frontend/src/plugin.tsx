@@ -112,6 +112,8 @@ function registerSettings(context: PluginContext): void {
         components={context.components}
         testConnection={(connection) => testConnection(context, connection)}
         copySecrets={context.settings.copySecrets.bind(context.settings)}
+        // Since Queryeer 0.25; the manifest still allows older versions, where it's missing
+        storeSecret={typeof context.settings.storeSecret === "function" ? context.settings.storeSecret.bind(context.settings) : undefined}
       />
     )
   });

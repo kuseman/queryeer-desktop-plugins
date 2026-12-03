@@ -170,12 +170,12 @@ function color(value: unknown): string | undefined {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim().toLowerCase() : undefined;
 }
 
-/** What a pasted connection string fills in. The password is never part of it: it has to be typed into the vault-backed field. */
+/** What a pasted connection string fills in. The password is apart from the fields: it goes to the vault, and the field holds its reference. */
 export type ParsedConnectionString = {
   fields: Pick<MongoConnection, "hosts" | "srv" | "tls" | "tlsAllowInvalidCertificates"> &
     Partial<Pick<MongoConnection, "username" | "authDatabase" | "defaultDatabase" | "options">>;
-  /** The string held a password, which was left out. */
-  hadPassword: boolean;
+  /** The string's password, decoded; undefined when it has none. */
+  password?: string;
 };
 
 /** Options mapped to their own fields instead of being kept as extra URI options. */
@@ -193,12 +193,12 @@ export function parseConnectionString(input: string): ParsedConnectionString | {
   const [, scheme, userInfo, hosts, path, query] = match;
   const srv = scheme === "mongodb+srv";
   let username: string | undefined;
-  let hadPassword = false;
+  let password: string | undefined;
   try {
     if (userInfo !== undefined) {
       const colon = userInfo.indexOf(":");
       username = decodeURIComponent(colon < 0 ? userInfo : userInfo.slice(0, colon)) || undefined;
-      hadPassword = colon >= 0 && userInfo.length > colon + 1;
+      password = colon < 0 ? undefined : decodeURIComponent(userInfo.slice(colon + 1)) || undefined;
     }
     const database = path ? decodeURIComponent(path) || undefined : undefined;
     const params: Array<[string, string]> = [];
@@ -223,7 +223,7 @@ export function parseConnectionString(input: string): ParsedConnectionString | {
         defaultDatabase: database,
         options: extra || undefined
       },
-      hadPassword
+      password
     };
   } catch {
     return { error: "The connection string has invalid %-escapes" };

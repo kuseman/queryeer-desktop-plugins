@@ -33,8 +33,11 @@ export type CellValue =
   | { kind: "null" }
   /** An embedded document or array, as relaxed Extended JSON text. */
   | { kind: "json"; json: string }
-  /** Over the host's inline limit: plugins only get a preview, so the value is not usable. */
-  | { kind: "large" };
+  /**
+   * Over the host's inline limit (16 KB by default): the grid has a preview and the host's `ref` to the whole value, which
+   * `queryEngines.readLargeValue` reads (Queryeer 0.25+) while the query's results are kept. Not usable as a filter value.
+   */
+  | { kind: "large"; ref: string; /** The backend stored an embedded document or array, as relaxed Extended JSON. */ json: boolean };
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -50,7 +53,10 @@ export function readCell(column: Column, cell: unknown, sampledTypes: readonly s
     return { kind: "null" };
   }
   if (typeof cell === "object") {
-    return (cell as { kind?: unknown }).kind === "largeValue" ? { kind: "large" } : { kind: "json", json: JSON.stringify(cell) };
+    const large = cell as { kind?: unknown; ref?: unknown; logicalType?: unknown };
+    return large.kind === "largeValue"
+      ? { kind: "large", ref: typeof large.ref === "string" ? large.ref : "", json: large.logicalType === "json" }
+      : { kind: "json", json: JSON.stringify(cell) };
   }
   if (column.name === EXTRA_COLUMN || column.type === "object" || column.type === "array") {
     return { kind: "json", json: String(cell) };
@@ -235,15 +241,23 @@ export async function itemsFor(context: PluginContext, menu: TableOutputContextM
   }
 
   if (selection.selectedCells.length === 1) {
-    const [only] = [...byColumn.values()];
-    const value = only?.[0];
-    if (value && value.kind !== "large") {
+    const [only] = [...byColumn.entries()];
+    const column = only ? menu.columns[only[0]] : undefined;
+    const value = only?.[1][0];
+    // Since Queryeer 0.25; the manifest still allows older versions, where a large value can't be read
+    const canReadLarge = typeof context.queryEngines.readLargeValue === "function";
+    if (column && value && (value.kind !== "large" || (canReadLarge && value.ref !== ""))) {
       items.push({
         id: `${PLUGIN_ID}.grid.copyValue`,
         label: "Copy value as Extended JSON",
         order: 20,
-        // Embedded documents are copied as the server wrote them, so long integers keep every digit
-        run: () => copy(context, value.kind === "json" ? value.json : JSON.stringify(extendedJson(value)))
+        run: async () => {
+          const whole = value.kind === "large" ? await readLargeCell(context, column, value, typesOf(column.name)) : value;
+          if (whole) {
+            // Embedded documents are copied as the server wrote them, so long integers keep every digit
+            await copy(context, whole.kind === "json" ? whole.json : JSON.stringify(extendedJson(whole)));
+          }
+        }
       });
     }
   }
@@ -349,6 +363,25 @@ async function fetchDocuments(context: PluginContext, target: Target, ids: unkno
     }, { silent: true });
     return Array.isArray(documents) && documents.length === ids.length ? documents : undefined;
   } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A large cell's whole value: an embedded document or array as JSON, anything else read like a small cell of its column.
+ * Undefined, after telling the user, when the host no longer has it (the file ran again or closed, or the backend restarted).
+ */
+export async function readLargeCell(
+  context: PluginContext,
+  column: Column,
+  cell: Extract<CellValue, { kind: "large" }>,
+  sampledTypes: readonly string[]
+): Promise<CellValue | undefined> {
+  try {
+    const { content } = await context.queryEngines.readLargeValue(cell.ref);
+    return cell.json ? { kind: "json", json: content } : readCell(column, content, sampledTypes);
+  } catch {
+    context.notifications.notify({ title: "MongoDB", message: "This value is no longer available. Run the query again to copy it.", severity: "warning" });
     return undefined;
   }
 }
