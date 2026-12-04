@@ -3,9 +3,9 @@ import { CompletionTriggerKind, type CompletionItem, type TextDocument } from "@
 import { createMongoEditorFeatures, type FieldSample, type MongoEditorData } from "./mongoEditorFeatures.js";
 
 const ORDERS_FIELDS: FieldSample[] = [
-  { name: "status", types: ["string"], count: 100, sampled: 100 },
-  { name: "total", types: ["double", "int"], count: 98, sampled: 100 },
-  { name: "address.city", types: ["string"], count: 40, sampled: 100 }
+  { name: "status", types: ["string"], presence: 100, sampled: 100 },
+  { name: "total", types: ["double", "int"], presence: 98, sampled: 100 },
+  { name: "address.city", types: ["string"], presence: 40, sampled: 100 }
 ];
 
 function fakeData(overrides: Partial<MongoEditorData> = {}): MongoEditorData {
@@ -83,7 +83,7 @@ describe("completion", () => {
     const items = await complete("db.orders.find({ |");
 
     expect(labels(items)).toEqual(expect.arrayContaining(["status", "total", "address.city", "$or", "$expr"]));
-    expect(byLabel(items, "total")).toMatchObject({ insertText: "total", detail: "double | int", documentation: "In 98 of 100 sampled documents." });
+    expect(byLabel(items, "total")).toMatchObject({ insertText: "total", detail: "double | int", documentation: "In 98% of 100 sampled documents." });
     expect(byLabel(items, "address.city")).toMatchObject({ insertText: "\"address.city\"" });
     // A dotted name typed so far is replaced as a whole
     expect(byLabel(await complete("db.orders.find({ address.ci|"), "address.city")).toMatchObject({ range: { startColumn: 18, endColumn: 28 } });
@@ -156,7 +156,7 @@ describe("hover", () => {
     expect((await hover("db.orders.find().li|mit(5)"))?.contents[0].value).toContain("limit(count)");
     expect(await hover("db.orders.find({ address.ci|ty: 'x' })")).toMatchObject({
       range: { startColumn: 18, endColumn: 30 },
-      contents: [{ value: "**address.city**: string\n\nIn 40 of 100 sampled documents." }]
+      contents: [{ value: "**address.city**: string\n\nIn 40% of 100 sampled documents." }]
     });
   });
 
@@ -242,7 +242,7 @@ describe("completion, cases from review", () => {
   });
 
   it("offers the joined collection's fields in a $lookup or $unionWith pipeline", async () => {
-    const fields = vi.fn(async (_c: string, _d: string, collection: string) => (collection === "orders" ? ORDERS_FIELDS : [{ name: "sku", types: ["string"], count: 1, sampled: 1 }]));
+    const fields = vi.fn(async (_c: string, _d: string, collection: string) => (collection === "orders" ? ORDERS_FIELDS : [{ name: "sku", types: ["string"], presence: 100, sampled: 1 }]));
     const data = fakeData({ fields });
     expect(labels(await complete("db.orders.aggregate([ { $lookup: { from: \"items\", pipeline: [ { $match: { |", data))).toContain("sku");
     expect(labels(await complete("db.orders.aggregate([ { $unionWith: { coll: \"items\", pipeline: [ { $match: { |", data))).toContain("sku");

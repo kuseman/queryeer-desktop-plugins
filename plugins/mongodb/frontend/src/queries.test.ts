@@ -90,10 +90,9 @@ describe("distinctCommand", () => {
 
 describe("formatPresence", () => {
   it("shows a percentage only when the field is missing from some sampled documents", () => {
-    expect(formatPresence({ count: 1000, sampled: 1000 })).toBe("");
-    expect(formatPresence({ count: 870, sampled: 1000 })).toBe("87%");
-    expect(formatPresence({ count: 3, sampled: 1000 })).toBe("<1%");
-    expect(formatPresence({ count: 0, sampled: 0 })).toBe("");
+    expect(formatPresence({ presence: 100 })).toBe("");
+    expect(formatPresence({ presence: 87 })).toBe("87%");
+    expect(formatPresence({ presence: 0 })).toBe("<1%");
   });
 });
 

@@ -9,7 +9,19 @@ import {
   type CollectionGroups,
   type CollectionInfo
 } from "./collectionGroups.js";
-import { ACTION_COLLECTIONS, ACTION_FIELDS, ACTION_INDEXES, ACTION_VALUES, ENGINE_ID, QUERY_BAR_STATE_KEY } from "./constants.js";
+import { QUERY_BAR_STATE_KEY } from "./constants.js";
+import {
+  collectionsOf,
+  fieldsOf,
+  indexesOf,
+  noteBrowsed,
+  refreshCollection,
+  refreshDatabases,
+  subscribeMetadata,
+  unlistedFieldsOf,
+  type FieldInfo,
+  type Loadable
+} from "./mongoMetadata.js";
 import { commandFor, initialState, textFor, type StoredBar } from "./queryBarModel.js";
 import {
   COLLECTION_ACTIONS,
@@ -26,143 +38,27 @@ import {
 } from "./queries.js";
 import { isReuseClick, reuseModifierLabel, runGeneratedQuery } from "./queryFiles.js";
 
-export type IndexInfo = { name: string; key: string; unique: boolean };
-/** A sampled field. Fields one level down in an embedded document have the full path as `name` and their parent's name as `parent`. */
-/** `elementTypes` are the types found inside sampled arrays, when the field holds arrays. */
-export type FieldInfo = { name: string; types: string[]; elementTypes?: string[]; count: number; sampled: number; parent?: string };
-
 /** The sampled types for display, an array as `array of int` when its elements were sampled. */
 export function describeTypes(field: Pick<FieldInfo, "types" | "elementTypes">): string {
   const elements = field.elementTypes?.length ? ` of ${field.elementTypes.join(" | ")}` : "";
   return field.types.map((type) => (type === "array" ? `array${elements}` : type)).join(" | ");
 }
-/** A distinct value of a field, `type` being its `$type` name. */
-export type ValueSuggestion = { type: string; text: string };
-/** A field's values for suggestions; `sampled` is the sample size when they come from a random sample of a large collection. */
-export type FieldValues = { values: ValueSuggestion[]; sampled?: number };
 
-export type Loadable<T> = { status: "loading" } | { status: "loaded"; items: T[] } | { status: "error"; message: string };
 type ClickEvent = { ctrlKey: boolean; metaKey: boolean };
 
-/** Explorer caches, shared by every MongoDB view instance. Keys include the connection, so switching connections never shows stale data. */
-const collectionCache = new Map<string, Loadable<CollectionInfo>>();
-const fieldCache = new Map<string, Loadable<FieldInfo>>();
-const indexCache = new Map<string, Loadable<IndexInfo>>();
-/** Distinct values per field. Loaded with an empty list when the field has too many values for suggestions. */
-const valueCache = new Map<string, Loadable<FieldValues>>();
 /**
  * Expanded tree nodes per connection. This store outlives the view, which unmounts whenever a non-MongoDB tab is active,
  * so the tree looks the same when you come back. Like JDBC's navigation store, it is kept in memory and not across restarts.
  */
 const expandedByConnection = new Map<string, Set<string>>();
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  listeners.forEach((listener) => listener());
-}
-
-/** Forgets cached collections, fields and indexes, e.g. after connection settings changed. */
-export function clearExplorerCache(): void {
-  collectionCache.clear();
-  fieldCache.clear();
-  indexCache.clear();
-  valueCache.clear();
-  notify();
-}
 
 const key = (...parts: string[]): string => parts.join("\u0000");
-
-/**
- * A database's collections from the explorer's cache, loading them (silently) when not cached yet.
- * Shared with the query bar so both show the same data and refresh together.
- */
-export function collectionsOf(context: PluginContext, connectionId: string, database: string): Loadable<CollectionInfo> {
-  const cacheKey = key(connectionId, database);
-  return cachedOrLoad(collectionCache, cacheKey, () => load(collectionCache, cacheKey, context, ACTION_COLLECTIONS, { connectionId, database }, false));
-}
-
-/** A collection's sampled fields from the explorer's cache, loading them (silently) when not cached yet. */
-export function fieldsOf(context: PluginContext, connectionId: string, database: string, collection: string): Loadable<FieldInfo> {
-  const cacheKey = key(connectionId, database, collection);
-  return cachedOrLoad(fieldCache, cacheKey, () => load(fieldCache, cacheKey, context, ACTION_FIELDS, { connectionId, database, collection }, false));
-}
-
-/**
- * A field's distinct values for suggestions, from the cache or loaded (silently) when not cached yet. Fields with more values than
- * the backend lists, or whose values take too long to collect, load as an empty list.
- */
-export function valuesOf(context: PluginContext, connectionId: string, database: string, collection: string, field: string): FieldValues {
-  const cacheKey = key(connectionId, database, collection, field);
-  const loadable = cachedOrLoad(valueCache, cacheKey, () =>
-    load(valueCache, cacheKey, context, ACTION_VALUES, { connectionId, database, collection, field }, false, (result) => {
-      const values = result as Partial<FieldValues> | null;
-      return [{ values: values?.values ?? [], sampled: values?.sampled }];
-    }));
-  return loadable.status === "loaded" && loadable.items.length > 0 ? loadable.items[0] : { values: [] };
-}
-
-const pendingLoads = new Set<string>();
-
-/** The cached value, or "loading" with the load started after the current render (loading notifies listeners, which re-render). */
-function cachedOrLoad<T>(cache: Map<string, Loadable<T>>, cacheKey: string, start: () => Promise<void>): Loadable<T> {
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
-  if (!pendingLoads.has(cacheKey)) {
-    pendingLoads.add(cacheKey);
-    queueMicrotask(() => {
-      pendingLoads.delete(cacheKey);
-      if (!cache.has(cacheKey)) {
-        void start();
-      }
-    });
-  }
-  return { status: "loading" };
-}
-
-/** Samples a collection's fields again, e.g. from the query bar's ↻. */
-export function refreshFields(context: PluginContext, connectionId: string, database: string, collection: string): void {
-  const valuesPrefix = key(connectionId, database, collection, "");
-  for (const cacheKey of [...valueCache.keys()].filter((k) => k.startsWith(valuesPrefix))) {
-    valueCache.delete(cacheKey);
-  }
-  void load(fieldCache, key(connectionId, database, collection), context, ACTION_FIELDS, { connectionId, database, collection }, true);
-}
-
-/** Calls `listener` whenever explorer data changes; returns the unsubscribe function. */
-export function subscribeExplorer(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
 
 const FOLDERS: ReadonlyArray<{ id: keyof CollectionGroups; label: string; title: string }> = [
   { id: "collections", label: "Collections", title: "Collections, time-series collections and GridFS buckets" },
   { id: "views", label: "Views", title: "Read-only views defined by an aggregation pipeline" },
   { id: "system", label: "System", title: "system.* collections, e.g. system.profile (the slow-query log when profiling is on)" }
 ];
-
-async function load<T>(
-  cache: Map<string, Loadable<T>>,
-  cacheKey: string,
-  context: PluginContext,
-  action: string,
-  payload: Record<string, unknown>,
-  interactive: boolean,
-  pick: (result: unknown) => T[] = (result) => (Array.isArray(result) ? (result as T[]) : [])
-): Promise<void> {
-  cache.set(cacheKey, { status: "loading" });
-  notify();
-  try {
-    const result = await context.queryEngines.invoke<unknown>({ engineId: ENGINE_ID, action, payload }, { silent: !interactive });
-    cache.set(cacheKey, { status: "loaded", items: pick(result) });
-  } catch (error) {
-    cache.set(cacheKey, { status: "error", message: error instanceof Error ? error.message : String(error) });
-  }
-  notify();
-}
 
 /** Compact count: 950, 12.3k, 4.1M. */
 export function formatCount(count: number | null): string {
@@ -179,17 +75,17 @@ export function formatCount(count: number | null): string {
 }
 
 /** "87%" when a field is missing from some sampled documents, "" when it is in all of them. */
-export function formatPresence(field: Pick<FieldInfo, "count" | "sampled">): string {
-  if (field.sampled <= 0 || field.count >= field.sampled) {
+export function formatPresence(field: Pick<FieldInfo, "presence">): string {
+  if (field.presence >= 100) {
     return "";
   }
-  const percent = (field.count / field.sampled) * 100;
-  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+  return field.presence <= 0 ? "<1%" : `${field.presence}%`;
 }
 
 /**
- * database → Collections / Views / System → collection → Fields / Indexes, loaded lazily per level, like JDBC's tree.
- * Collection and field actions open a new .mongo tab with the generated command and run it; Ctrl/⌘+click reuses the current tab.
+ * database → Collections / Views / System → collection → Fields / Indexes, from the metadata cache Queryeer keeps fresh,
+ * like JDBC's tree. A level is crawled the first time it is expanded. Collection and field actions open a new .mongo tab
+ * with the generated command and run it; Ctrl/⌘+click reuses the current tab.
  */
 export function MongoExplorer({ context, connectionId, databases }: {
   context: PluginContext;
@@ -200,12 +96,7 @@ export function MongoExplorer({ context, connectionId, databases }: {
   const rerender = useCallback(() => setVersion((v) => v + 1), []);
   const [menuFor, setMenuFor] = useState<string | undefined>(undefined);
 
-  useEffect(() => {
-    listeners.add(rerender);
-    return () => {
-      listeners.delete(rerender);
-    };
-  }, [rerender]);
+  useEffect(() => subscribeMetadata(rerender), [rerender]);
 
   useEffect(() => {
     setMenuFor(undefined);
@@ -218,41 +109,18 @@ export function MongoExplorer({ context, connectionId, databases }: {
   }
   const expandedNodes = expanded;
 
-  const loadCollections = (database: string, interactive: boolean): void => {
-    void load(collectionCache, key(connectionId, database), context, ACTION_COLLECTIONS, { connectionId, database }, interactive);
-  };
-  const loadFields = (database: string, collection: string, interactive: boolean): void => {
-    void load(fieldCache, key(connectionId, database, collection), context, ACTION_FIELDS, { connectionId, database, collection }, interactive);
-  };
-  const loadIndexes = (database: string, collection: string, interactive: boolean): void => {
-    void load(indexCache, key(connectionId, database, collection), context, ACTION_INDEXES, { connectionId, database, collection }, interactive);
-  };
-
-  /** Loads the data behind an expanded node when it is not cached (first expand, or caches cleared since). */
-  const ensureLoaded = (nodeKey: string): void => {
-    const [kind, database, collection] = nodeKey.split("\u0000");
-    if (kind === "db" && !collectionCache.has(key(connectionId, database))) {
-      loadCollections(database, false);
-    } else if (kind === "fields" && !fieldCache.has(key(connectionId, database, collection))) {
-      loadFields(database, collection, false);
-    } else if (kind === "indexes" && !indexCache.has(key(connectionId, database, collection))) {
-      loadIndexes(database, collection, false);
-    }
-  };
-
-  // Expanded nodes outlive the caches (cleared when connection settings change): reload what is open but not cached
-  useEffect(() => {
-    expandedNodes.forEach(ensureLoaded);
-  });
-
+  // What an expanded node shows is read as it renders: collectionsOf, fieldsOf and indexesOf load what isn't read yet
   const toggle = (nodeKey: string): void => {
     if (expandedNodes.has(nodeKey)) {
       expandedNodes.delete(nodeKey);
     } else {
       expandedNodes.add(nodeKey);
-      ensureLoaded(nodeKey);
       // Opening a database the first time also opens its Collections folder, the usual next step
-      const [kind, database] = nodeKey.split("\u0000");
+      const [kind, database, collection] = nodeKey.split("\u0000");
+      // Looking at a collection's fields or indexes is using it: Queryeer keeps it fresh
+      if ((kind === "fields" || kind === "indexes") && collection !== undefined) {
+        noteBrowsed(context, connectionId, database, collection);
+      }
       const collectionsFolder = key("folder", database, "collections");
       if (kind === "db" && !expandedNodes.has(key("seen", database))) {
         expandedNodes.add(key("seen", database));
@@ -303,13 +171,14 @@ export function MongoExplorer({ context, connectionId, databases }: {
   const renderField = (database: string, collection: string, field: FieldInfo, label: string, children: FieldInfo[]): JSX.Element => {
     const fieldKey = key("field", database, collection, field.name);
     const childrenKey = key("field-children", database, collection, field.name);
-    const open = children.length > 0 && expandedNodes.has(childrenKey);
+    const expandable = children.length > 0 || field.dynamicKeys !== undefined;
+    const open = expandable && expandedNodes.has(childrenKey);
     const presence = formatPresence(field);
     return (
-      <div key={field.name} role={children.length > 0 ? "treeitem" : undefined} aria-expanded={children.length > 0 ? open : undefined}>
-        <div className={`qmongo-tree-row${children.length > 0 ? "" : " qmongo-tree-leaf-row"}`}
+      <div key={field.name} role={expandable ? "treeitem" : undefined} aria-expanded={expandable ? open : undefined}>
+        <div className={`qmongo-tree-row${expandable ? "" : " qmongo-tree-leaf-row"}`}
           title={`${field.name}: ${describeTypes(field)}${presence ? ` (in ${presence} of ${field.sampled} sampled documents)` : ""}`}>
-          {children.length > 0 && toggleButton(childrenKey, open, field.name)}
+          {expandable && toggleButton(childrenKey, open, field.name)}
           <span className="qmongo-tree-label">{label}</span>
           <span className="qmongo-tree-type">{describeTypes(field)}</span>
           {presence && <span className="qmongo-tree-count">{presence}</span>}
@@ -327,6 +196,15 @@ export function MongoExplorer({ context, connectionId, databases }: {
         {open && (
           <div className="qmongo-tree-children" role="group">
             {children.map((child) => renderField(database, collection, child, child.name.slice(field.name.length + 1), []))}
+            {field.dynamicKeys && (
+              <div className="qmongo-tree-row qmongo-tree-leaf-row"
+                title={`The keys of ${field.name} look like data (ids or dates), so they aren't listed: only how many the sample had and what they hold`}>
+                <span className="qmongo-tree-label qmongo-muted">
+                  {field.dynamicKeys.atLeast ? "over " : ""}{field.dynamicKeys.keyCount.toLocaleString("en-US")} keys
+                </span>
+                <span className="qmongo-tree-type">{field.dynamicKeys.types.join(" | ")}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -336,19 +214,30 @@ export function MongoExplorer({ context, connectionId, databases }: {
   const renderFields = (database: string, collection: string): JSX.Element => {
     const fieldsKey = key("fields", database, collection);
     const open = expandedNodes.has(fieldsKey);
-    const fields = fieldCache.get(key(connectionId, database, collection));
+    const fields = open ? fieldsOf(context, connectionId, database, collection) : undefined;
+    const unlisted = fields?.status === "loaded" ? unlistedFieldsOf(context, connectionId, database, collection) : undefined;
     return (
       <div role="treeitem" aria-expanded={open}>
         <div className="qmongo-tree-row">
           {toggleButton(fieldsKey, open, "fields")}
-          <span className="qmongo-tree-label qmongo-tree-folder" title="Inferred from a random sample of up to 1,000 documents">Fields</span>
-          {open && <button type="button" className="qmongo-tree-action" title="Sample again" onClick={() => loadFields(database, collection, true)}>↻</button>}
+          <span className="qmongo-tree-label qmongo-tree-folder"
+            title="Inferred from a random sample of up to 1,000 documents, kept fresh by Queryeer while the collection is in use">Fields</span>
+          {open && <button type="button" className="qmongo-tree-action" title="Sample again" onClick={() => refreshCollection(context, connectionId, database, collection)}>↻</button>}
         </div>
         {open && (
           <div className="qmongo-tree-children" role="group">
             {renderStatus(fields, "No fields in the sample")}
             {fields?.status === "loaded" && fields.items.filter((field) => field.parent === undefined)
               .map((field) => renderField(database, collection, field, field.name, fields.items.filter((child) => child.parent === field.name)))}
+            {unlisted && (
+              <div className="qmongo-tree-row qmongo-tree-leaf-row"
+                title="These documents are keyed by data (ids or dates), so only their most common keys are listed: the others are counted">
+                <span className="qmongo-tree-label qmongo-muted">
+                  {unlisted.atLeast ? "over " : ""}{unlisted.keyCount.toLocaleString("en-US")} more keys
+                </span>
+                <span className="qmongo-tree-type">{unlisted.types.join(" | ")}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -358,13 +247,13 @@ export function MongoExplorer({ context, connectionId, databases }: {
   const renderIndexes = (database: string, collection: string): JSX.Element => {
     const indexesKey = key("indexes", database, collection);
     const open = expandedNodes.has(indexesKey);
-    const indexes = indexCache.get(key(connectionId, database, collection));
+    const indexes = open ? indexesOf(context, connectionId, database, collection) : undefined;
     return (
       <div role="treeitem" aria-expanded={open}>
         <div className="qmongo-tree-row">
           {toggleButton(indexesKey, open, "indexes")}
           <span className="qmongo-tree-label qmongo-tree-folder">Indexes</span>
-          {open && <button type="button" className="qmongo-tree-action" title="Refresh indexes" onClick={() => loadIndexes(database, collection, true)}>↻</button>}
+          {open && <button type="button" className="qmongo-tree-action" title="Refresh indexes and fields" onClick={() => refreshCollection(context, connectionId, database, collection)}>↻</button>}
         </div>
         {open && (
           <div className="qmongo-tree-children" role="group">
@@ -453,14 +342,14 @@ export function MongoExplorer({ context, connectionId, databases }: {
       {databases.map((database) => {
         const dbKey = key("db", database);
         const dbOpen = expandedNodes.has(dbKey);
-        const collections = collectionCache.get(key(connectionId, database));
+        const collections = dbOpen || menuFor === dbKey ? collectionsOf(context, connectionId, database) : undefined;
         const groups = collections?.status === "loaded" ? groupCollections(collections.items) : undefined;
         return (
           <div key={database} role="treeitem" aria-expanded={dbOpen}>
             <div className="qmongo-tree-row">
               {toggleButton(dbKey, dbOpen, database)}
               <span className="qmongo-tree-label qmongo-tree-db" title={database}>{database}</span>
-              {dbOpen && <button type="button" className="qmongo-tree-action" title="Refresh collections" onClick={() => loadCollections(database, true)}>↻</button>}
+              {dbOpen && <button type="button" className="qmongo-tree-action" title="Refresh databases and collections" onClick={() => refreshDatabases(context, connectionId)}>↻</button>}
               <button type="button" className="qmongo-tree-action" title="Actions" aria-expanded={menuFor === dbKey}
                 onClick={() => setMenuFor(menuFor === dbKey ? undefined : dbKey)}>⋯</button>
             </div>

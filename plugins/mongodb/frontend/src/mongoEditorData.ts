@@ -3,14 +3,14 @@ import { readSelectedDatabase, resolveConnection } from "./binding.js";
 import { parseConnections } from "./connections.js";
 import { ACTION_VALIDATE, CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, ENGINE_ID } from "./constants.js";
 import type { MongoEditorData, Problem } from "./mongoEditorFeatures.js";
-import { collectionsOf, fieldsOf, subscribeExplorer, type Loadable } from "./MongoExplorer.js";
+import { collectionsOf, fieldsOf, subscribeMetadata, type Loadable } from "./mongoMetadata.js";
 
 /** How long completion waits for collections or fields that are still loading; after that it offers what it has. */
 const LOAD_WAIT_MS = 3000;
 
 /**
  * The editor features' data: the file's connection and database as the query bar resolves them, and collections and fields from
- * the explorer's caches, so all three show the same and refresh together.
+ * the metadata cache, so all three show the same and refresh together.
  */
 export function createMongoEditorData(context: PluginContext): MongoEditorData {
   return {
@@ -61,7 +61,7 @@ export function settled<T>(read: () => Loadable<T>, waitMs: number = LOAD_WAIT_M
         resolve(value);
       }
     };
-    const unsubscribe = subscribeExplorer(() => {
+    const unsubscribe = subscribeMetadata(() => {
       const value = read();
       if (value.status !== "loading") {
         finish(value);

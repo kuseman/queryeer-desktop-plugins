@@ -7,7 +7,7 @@ import type { TableOutputContextMenuContext, TableOutputContextMenuItem } from "
 import { readSelectedDatabase, resolveConnection } from "./binding.js";
 import { parseConnections } from "./connections.js";
 import { ACTION_DOCUMENTS, CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, ENGINE_ID, PLUGIN_ID, QUERY_BAR_STATE_KEY } from "./constants.js";
-import { fieldsOf, subscribeExplorer } from "./MongoExplorer.js";
+import { fieldsOf, subscribeMetadata } from "./mongoMetadata.js";
 import {
   filterSummary,
   guessCollection,
@@ -335,7 +335,7 @@ function sampledTypes(context: PluginContext, target: Target): Promise<Map<strin
       }
     };
     const timer = setTimeout(() => finish(new Map()), SAMPLE_WAIT_MS);
-    unsubscribe = subscribeExplorer(check);
+    unsubscribe = subscribeMetadata(check);
     check();
   });
 }

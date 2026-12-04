@@ -31,7 +31,7 @@ import {
 } from "./mongoReference.js";
 
 /** A sampled field, as the explorer has it. */
-export type FieldSample = { name: string; types: string[]; elementTypes?: string[]; count: number; sampled: number };
+export type FieldSample = { name: string; types: string[]; elementTypes?: string[]; presence: number; sampled: number };
 
 /** A problem the backend's parser reports, with a 1-based position. */
 export type Problem = { message: string; line: number; column: number };
@@ -358,7 +358,8 @@ function describeTypes(field: FieldSample): string {
 }
 
 function sampledIn(field: FieldSample): string {
-  return `In ${field.count} of ${field.sampled} sampled documents.`;
+  const share = field.presence >= 100 ? "all" : `${field.presence <= 0 ? "<1" : field.presence}% of`;
+  return `In ${share} ${field.sampled} sampled documents.`;
 }
 
 function diagnosticFor(document: TextDocument, problem: Problem): Diagnostic {

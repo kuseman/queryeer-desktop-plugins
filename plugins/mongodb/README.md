@@ -15,10 +15,10 @@ The first-milestone design is agreed (see [Design](#design)).
 - the connections settings editor, with a **Test connection** button
 - a **MongoDB** sidebar view for MongoDB files, with connection and database pickers, plus a read-only "connection | database" label in the query editor status bar
 - the execution-context provider
-- editor support in `.mongo` files: completion (collections, methods, operators, stages, and fields from the explorer's sample), hover, parameter hints, and the backend parser's errors as diagnostics
+- editor support in `.mongo` files: completion (collections, methods, operators, stages, and fields from the metadata cache), hover, parameter hints, and the backend parser's errors as diagnostics
 - payloadbuilder's `mongodb` catalog over the plugin's connections, when payloadbuilder is installed (see [PayloadBuilder catalog](#payloadbuilder-catalog))
 
-It needs Queryeer Desktop 0.23 or later. It builds against `@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24 from npm (types only, so it still runs on 0.23) and `backend-api` 0.23.0 from Maven Central. The explorer, query bar and later work are tracked in [TODO.md](TODO.md); the changelog is generated from commit subjects (see [Building](#building)).
+It needs Queryeer Desktop 0.26 or later, for the metadata cache (see [Metadata cache](#metadata-cache)); 0.4.0 and earlier run on 0.23. Until Queryeer 0.26.0 is released it builds against the 0.26 snapshots: `backend-api` 0.26.0-SNAPSHOT from the local Maven repository (`mvnw install` in Queryeer's `queryeer-backend`), and `@queryeer/api` from a Queryeer checkout next to this repository (`file:` in `frontend/package.json`). [TODO.md](TODO.md) §11 lists what to switch back at the release. The explorer, query bar and later work are tracked in [TODO.md](TODO.md); the changelog is generated from commit subjects (see [Building](#building)).
 
 Missing host APIs found along the way are tracked in [API-GAPS.md](../../API-GAPS.md).
 
@@ -41,9 +41,22 @@ With Queryeer's payloadbuilder engine installed (an optional dependency, `querye
 - **TLS:** a connection that allows invalid certificates is honoured as by the plugin's own client, through the catalog property `tlsAllowInvalidCertificates` (payloadbuilder 1.16, bundled with the catalog).
 - **Completion and hover** (Queryeer 0.23): tables come from the catalog's system tables, columns from them plus a sample (`PayloadbuilderCatalogSqlEditorServices.systemTables(TableColumns)`).
   - **Tables:** every collection, as `database.collection`.
-  - **Columns:** payloadbuilder's `sys#columns` lists only `_id` and fields with a single-field index. So the first time a query refers to a collection, the plugin samples 100 of its documents (2-second limit, cached 30 s by core): top-level fields and those one level down (`x.payload.orderId`), with their types and how often they occurred in the hover.
+  - **Columns:** payloadbuilder's `sys#columns` lists only `_id` and fields with a single-field index. So the plugin adds the collection's sampled fields from the metadata cache: top-level fields and those one level down (`x.payload.orderId`), with their types and how often they occurred in the hover. A collection the cache hasn't sampled yet gets a quick sample of 100 documents (2-second limit, cached 30 s by core), and the cache samples it in full in the background.
   - **Quoted names** (`mongo#"db".orders`) work.
   - **Databases with views:** need payloadbuilder 1.17 (the views fix). Before it, a view broke `sys#columns` and no collection got columns.
+
+## Metadata cache
+
+Since Queryeer 0.26 the plugin's databases, collections, sampled fields and indexes live in Queryeer's metadata cache (`context.metadataCache()`). They are crawled in the background, kept on disk, shown in Queryeer's **Metadata** panel, and read by the explorer, the query bar, `.mongo` completion and payloadbuilder's column completion.
+
+- **Crawler:** `MongoMetadataCrawler`, registered in `activate` before the payloadbuilder catalog, which gets the cache with the clients (`MongoServices`). Its connections are the enabled ones. Its fingerprint is a hash of the hosts and options, the username, the auth database and TLS (not the password), so a connection pointed elsewhere starts over.
+- **Levels:**
+  - the root: databases (kind `database`), each with its collections, views and time-series collections (kind `collection`, crawlable). Each has a `type`, and what a view is on and its pipeline, how a time-series collection is keyed, and its validator. A database whose collections can't be listed is kept, marked `unauthorized` or with the server's `error`, so one database never hides the others;
+  - `[database, collection]`: a `fields` node with the sampled fields (`FieldSampler`: 1,000 documents, 10 s), and an `indexes` node, except for a view. A field holds `types`, `elementTypes` and `presence` (percent of the sample, rounded so a new random sample rarely counts as a change), and its embedded fields as children. A sample that fails (too slow, no `find` privilege, a view whose pipeline fails) leaves the `fields` node empty with its `error`, and the indexes are still kept.
+- **Data stays out:** the cache is on disk, unencrypted. An embedded document with more than 200 distinct keys in the sample is keyed by data (ids, dates), so its keys become one `dynamicKeys` node with their count and value types; the explorer shows "250 keys". Documents keyed by data at the top level list their 200 most common keys (the real fields among them) and count the rest in a `dynamicKeys` node; the explorer shows "402 more keys". View pipelines and validators are kept: they are definitions, not documents, and the file is as private as the connection settings next to it. Document counts change all the time, so they are read live (`mongodb.collectionCounts`), as value suggestions are (`mongodb.values`).
+- **Freshness:** the root of every enabled connection is crawled every 2 minutes, also for connections not opened in the session. A collection's level is crawled when first expanded or read by completion, and kept fresh while in use: running a query records usage of the collection it names (also inside an `explain`), and so do payloadbuilder completion and opening the collection's Fields or Indexes in the explorer (at most every 10 minutes per collection). Usage is recorded only for a collection the stored root lists, so a typo never becomes a level that fails for days. Views and completion read again on `context.metadataCache.onChanged`, when stored nodes changed: a failing level is never crawled again by its own status events.
+- **Refresh:** the ↻ buttons crawl now and keep what is shown while they run. When the crawl fails, the stored nodes stay and a notification says why.
+- **Timeouts:** each server call of a crawl gives up after 30 s (the driver's client-side timeout), and the field sample after 10 s, within the cache's 60 s per crawl.
 
 ## Decisions
 
@@ -129,20 +142,23 @@ Agreed design for the first milestone. It targets the Queryeer plugin APIs in `@
   - That is the source the backend trusts. The host opens the backend file session only on the first bind, so a later rebind never reaches the `FileSessionHandler`.
   - The backend falls back to the file session's connection only when `engineState` has none.
 - Database: the selected database is stored per file with `context.files.setEditorState`. It is attached to each execution as `engineState.database` through `context.queryEngines.registerExecutionContextProvider("mongodb", ...)`.
-- Backend `invoke` actions:
-  - `mongodb.databases`: lists database names.
+- Backend `invoke` actions (query engine):
   - `mongodb.ping`: returns `{ ok, version }`.
-  - Both take `{ connectionId }` or `{ engineState }` in the payload. The host wraps the return value as `result.result`.
+  - `mongodb.collectionCounts`: a database's estimated document counts, read live.
+  - `mongodb.values`, `mongodb.documents`, `mongodb.validate` and `mongodb.testConnection`: value suggestions, Copy document, diagnostics and the settings editor's test.
+  - They take `{ connectionId }` or `{ engineState }` in the payload. The host wraps the return value as `result.result`.
+  - Databases, collections, fields and indexes come from the metadata cache instead (`context.backend.invoke("metadata.*")`, see [Metadata cache](#metadata-cache)). `mongodb.databases`, `mongodb.collections`, `mongodb.indexes` and `mongodb.fields` are gone: the frontend and backend ship in the same ZIP.
 - `context.queryEngines.onQueryEvent("mongodb", ...)` is not used yet. The backend returns no `engineState` patch, because the frontend already owns the connection and database selection.
 - Connection and database pickers live in a **MongoDB** sidebar view: `layout.registerView({ when: "activeFile?.mimeType == 'application/vnd.queryeer.mongodb'" })`. That is the same pattern as JDBC's "SQL Databases" view, and the explorer tree lives there too (see [TODO.md](TODO.md)). A read-only "connection | database" label goes in the query editor status bar through `context.queryEngines.registerEditorStatusItem({ engineId: "mongodb", ... })`, like JDBC's.
-  - Database lists are cached per connection and fetched silently, so switching tabs never triggers a vault prompt. The refresh button fetches interactively.
+  - Databases and collections are read silently, so switching tabs never triggers a vault prompt. The refresh buttons crawl again now, asking to unlock the vault if needed.
 - State, following the same split as JDBC:
 
   | State | Where it lives | Survives a restart? |
   |---|---|---|
   | A file's connection | `engineBinding` | Yes, saved in the workspace |
   | A file's selected database | `files.setEditorState` → `persistentViewState` | Yes, saved in the workspace |
-  | Database, collection and index lists | Memory caches per connection | No, re-fetched |
+  | Databases, collections, sampled fields and indexes | Queryeer's metadata cache, on disk per connection | Yes |
+  | Document counts and value suggestions | Memory, read live | No |
   | Explorer expanded nodes | Memory store per connection | No |
 
   The expanded nodes outlive the sidebar view, which unmounts while a non-MongoDB tab is active, so switching tabs doesn't collapse the tree.

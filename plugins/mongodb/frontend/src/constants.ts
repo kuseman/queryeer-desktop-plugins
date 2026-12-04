@@ -17,11 +17,9 @@ export const OPEN_CONNECTIONS_COMMAND_ID = `${PLUGIN_ID}.openConnectionsSettings
 /** Per-file editor state key holding the selected database ({@link SelectedDatabase}). */
 export const DATABASE_STATE_KEY = `${PLUGIN_ID}.database`;
 
-export const ACTION_DATABASES = "mongodb.databases";
 export const ACTION_TEST_CONNECTION = "mongodb.testConnection";
-export const ACTION_COLLECTIONS = "mongodb.collections";
-export const ACTION_INDEXES = "mongodb.indexes";
-export const ACTION_FIELDS = "mongodb.fields";
+/** A database's estimated document counts, read live: the metadata cache holds databases, collections, fields and indexes, but not counts, which change all the time. */
+export const ACTION_COLLECTION_COUNTS = "mongodb.collectionCounts";
 export const ACTION_VALUES = "mongodb.values";
 export const ACTION_DOCUMENTS = "mongodb.documents";
 /** Parses a file's text as a run would, without a connection: the editor's diagnostics. */

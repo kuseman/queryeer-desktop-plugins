@@ -102,7 +102,7 @@ class PayloadbuilderMongoCatalogTest
     void offersCompletionFromTheCatalogsSystemTablesAndSampledFields()
     {
         MongoClientCache clients = new MongoClientCache(config(), logger(new ArrayList<>()));
-        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients);
+        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients, null);
 
         // The editor services keep the sampled fields cached, so every call returns the same instance
         PayloadbuilderCatalogSqlEditorServices services = provider.editorServices();
@@ -118,7 +118,7 @@ class PayloadbuilderMongoCatalogTest
                 logger(new ArrayList<>()));
         Map<String, Object> session = new HashMap<>();
 
-        new PayloadbuilderMongoCatalogProvider(clients).injectProperties(session(session), "mongo", Map.of("connectionId", "c1"));
+        new PayloadbuilderMongoCatalogProvider(clients, null).injectProperties(session(session), "mongo", Map.of("connectionId", "c1"));
 
         assertEquals("mongodb://db1:27017,db2:27017/?replicaSet=rs0&tls=true", session.get(MongoCatalog.CONNECTIONSTRING_KEY));
         assertEquals("app", session.get(MongoCatalog.AUTH_USERNAME_KEY));
@@ -133,7 +133,7 @@ class PayloadbuilderMongoCatalogTest
         MongoClientCache clients = new MongoClientCache(config(Map.of("connectionId", "lab", "hosts", "lab:27017", "tls", true, "tlsAllowInvalidCertificates", true),
                 // Not possible from the settings editor, but the flag means nothing without TLS, as for the plugin's own client
                 Map.of("connectionId", "plain", "hosts", "plain:27017", "tls", false, "tlsAllowInvalidCertificates", true)), logger(new ArrayList<>()));
-        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients);
+        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients, null);
         Map<String, Object> lab = new HashMap<>();
         Map<String, Object> plain = new HashMap<>();
 
@@ -156,7 +156,7 @@ class PayloadbuilderMongoCatalogTest
         MongoClientCache clients = new MongoClientCache(config(Map.of("connectionId", "c1", "hosts", "localhost:27017")), logger(new ArrayList<>()));
         Map<String, Object> session = new HashMap<>();
 
-        new PayloadbuilderMongoCatalogProvider(clients).injectProperties(session(session), "mongo", Map.of("connectionId", "c1"));
+        new PayloadbuilderMongoCatalogProvider(clients, null).injectProperties(session(session), "mongo", Map.of("connectionId", "c1"));
 
         assertEquals("mongodb://localhost:27017/", session.get(MongoCatalog.CONNECTIONSTRING_KEY));
         assertNull(session.get(MongoCatalog.AUTH_USERNAME_KEY));
@@ -166,7 +166,7 @@ class PayloadbuilderMongoCatalogTest
     void saysWhyAConnectionCantBeUsed()
     {
         MongoClientCache clients = new MongoClientCache(config(Map.of("connectionId", "off", "hosts", "off:27017", "enabled", false)), logger(new ArrayList<>()));
-        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients);
+        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients, null);
         IQuerySession session = session(new HashMap<>());
 
         IllegalArgumentException disabled = assertThrows(IllegalArgumentException.class, () -> provider.injectProperties(session, "mongo", Map.of("connectionId", "off")));
@@ -189,7 +189,7 @@ class PayloadbuilderMongoCatalogTest
                 // Same hosts as each other: a connection string can't tell them apart
                 Map.of("connectionId", "a1", "hosts", "shared:27017", "username", "a"), Map.of("connectionId", "a2", "hosts", "shared:27017", "username", "b"),
                 Map.of("connectionId", "off", "hosts", "off:27017", "enabled", false)), logger(new ArrayList<>()));
-        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients);
+        PayloadbuilderMongoCatalogProvider provider = new PayloadbuilderMongoCatalogProvider(clients, null);
         Map<String, Object> input = Map.of("connectionId", "c1");
 
         assertEquals(Map.of(), patchAfter(provider, input, Map.of()));
@@ -220,7 +220,7 @@ class PayloadbuilderMongoCatalogTest
         MongoClientCache clients = new MongoClientCache(config(), logger(new ArrayList<>()));
         Map<String, Object> session = new HashMap<>();
 
-        new PayloadbuilderMongoCatalogProvider(clients).injectProperties(session(session), "mongo", Map.of());
+        new PayloadbuilderMongoCatalogProvider(clients, null).injectProperties(session(session), "mongo", Map.of());
 
         assertNull(session.get(MongoCatalog.CONNECTIONSTRING_KEY));
     }

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { Column } from "@queryeer/api/queryengine/OutputExtension";
 import type { TableOutputContextMenuContext } from "@queryeer/api/queryengine/TableOutputContextMenuExtension";
-import { ACTION_DOCUMENTS, ACTION_FIELDS, CONNECTIONS_SETTING_ID, QUERY_BAR_STATE_KEY } from "./constants.js";
-import { clearExplorerCache } from "./MongoExplorer.js";
+import { ACTION_DOCUMENTS, CONNECTIONS_SETTING_ID, QUERY_BAR_STATE_KEY } from "./constants.js";
+import { fakeBackendInvoke } from "./fakeMetadata.js";
+import { clearMetadata } from "./mongoMetadata.js";
 import { conditionFor, documentFromCells, extendedJson, itemsFor, readCell, type CellValue } from "./gridActions.js";
 import { initialState, textFor, withFilter, type StoredBar } from "./queryBarModel.js";
 
@@ -69,12 +70,6 @@ describe("grid context menu", () => {
   const executeCommand = vi.fn(async () => ({ commandId: "x", executed: true }));
   const notify = vi.fn();
   const invoke = vi.fn(async ({ action, payload }: { action: string; payload: { ids?: string } }) => {
-    if (action === ACTION_FIELDS) {
-      return [
-        { name: "_id", types: ["objectId"], count: 2, sampled: 2 },
-        { name: "status", types: ["string"], count: 2, sampled: 2 }
-      ];
-    }
     if (action === ACTION_DOCUMENTS) {
       return (JSON.parse(payload.ids ?? "[]") as Array<{ $oid: string }>).map((id) => `{\n  "_id": {"$oid": "${id.$oid}"},\n  "status": "paid"\n}`);
     }
@@ -101,7 +96,9 @@ describe("grid context menu", () => {
     },
     commands: { executeCommand },
     notifications: { notify },
-    queryEngines: { invoke, readLargeValue }
+    queryEngines: { invoke, readLargeValue },
+    // The field sample types the cells
+    backend: { invoke: fakeBackendInvoke({ shop: { orders: { fields: [{ name: "_id", types: ["objectId"] }, { name: "status", types: ["string"] }], sampled: 2 } } }) }
   } as unknown as PluginContext;
 
   const columns = [col("_id", "string"), col("status", "string")];
@@ -131,13 +128,13 @@ describe("grid context menu", () => {
   };
 
   beforeEach(() => {
-    clearExplorerCache();
+    clearMetadata();
     editorState.clear();
     vi.clearAllMocks();
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   });
   afterEach(() => {
-    clearExplorerCache();
+    clearMetadata();
   });
 
   it("filters the query bar by a cell value and runs", async () => {
