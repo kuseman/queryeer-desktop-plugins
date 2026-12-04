@@ -4,8 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { EditorHandle } from "@queryeer/api/editor/EditorCapability";
-import { ACTION_COLLECTIONS, ACTION_FIELDS, ACTION_VALUES, CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, MIME_TYPE, QUERY_BAR_STATE_KEY } from "./constants.js";
-import { clearExplorerCache } from "./MongoExplorer.js";
+import { ACTION_COLLECTION_COUNTS, ACTION_VALUES, CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, MIME_TYPE, QUERY_BAR_STATE_KEY } from "./constants.js";
+import { fakeBackendInvoke, type FakeCollection } from "./fakeMetadata.js";
+import { clearMetadata } from "./mongoMetadata.js";
 import { MongoQueryBar } from "./MongoQueryBar.js";
 import { initialState, textFor } from "./queryBarModel.js";
 
@@ -37,13 +38,27 @@ function fakeEditor(initial: string) {
   return { handle, text: () => text, type: setText };
 }
 
+/** Every collection has the same sampled fields. */
+const FIELDS: FakeCollection["fields"] = [
+  { name: "_id", types: ["objectId"] },
+  { name: "status", types: ["string"] },
+  { name: "total", types: ["double"] },
+  { name: "payload", types: ["object"], children: [{ name: "orderId", types: ["int"] }] }
+];
+const SHOP: Record<string, FakeCollection> = {
+  customers: { fields: FIELDS },
+  openOrders: { attributes: { type: "view", viewOn: "orders" }, fields: FIELDS },
+  orders: { fields: FIELDS },
+  "system.profile": { fields: FIELDS }
+};
+
 let container: HTMLDivElement;
 let root: Root;
 let executeCommand: ReturnType<typeof vi.fn>;
 let editorState: Map<string, unknown>;
 
 beforeEach(() => {
-  clearExplorerCache();
+  clearMetadata();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -107,26 +122,13 @@ async function mount(editor: EditorHandle): Promise<void> {
             ? { values: [{ type: "double", text: "5" }, { type: "double", text: "7.5" }], complete: true, sampled: 1000 }
             : { values: [], complete: false };
         }
-        if (action === ACTION_COLLECTIONS) {
-          return [
-            { name: "customers", type: "collection", count: 2 },
-            { name: "openOrders", type: "view", count: null, viewOn: "orders" },
-            { name: "orders", type: "collection", count: 3 },
-            { name: "system.profile", type: "collection", count: 1 }
-          ];
-        }
-        if (action === ACTION_FIELDS) {
-          return [
-            { name: "_id", types: ["objectId"], count: 3, sampled: 3 },
-            { name: "status", types: ["string"], count: 3, sampled: 3 },
-            { name: "total", types: ["double"], count: 3, sampled: 3 },
-            { name: "payload", types: ["object"], count: 3, sampled: 3 },
-            { name: "payload.orderId", types: ["int"], count: 3, sampled: 3, parent: "payload" }
-          ];
+        if (action === ACTION_COLLECTION_COUNTS) {
+          return { customers: 2, orders: 3, "system.profile": 1 };
         }
         return [];
       }
-    }
+    },
+    backend: { invoke: fakeBackendInvoke({ shop: SHOP }) }
   } as unknown as PluginContext;
   await act(async () => {
     root.render(<HostEditorGroup><MongoQueryBar context={context} fileId="f1" /></HostEditorGroup>);

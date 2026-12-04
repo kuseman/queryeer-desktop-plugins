@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settled } from "./mongoEditorData.js";
-import { clearExplorerCache, type Loadable } from "./MongoExplorer.js";
+import { clearMetadata, type Loadable } from "./mongoMetadata.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -11,13 +11,13 @@ describe("settled", () => {
     expect(await settled(() => ({ status: "loaded", items: ["a"] }))).toEqual({ status: "loaded", items: ["a"] });
   });
 
-  it("waits for the explorer to finish loading", async () => {
+  it("waits for the metadata to finish loading", async () => {
     let value: Loadable<string> = { status: "loading" };
     const result = settled(() => value);
 
     value = { status: "loaded", items: ["orders"] };
-    // Any explorer change notifies its listeners
-    clearExplorerCache();
+    // Any metadata change notifies its listeners
+    clearMetadata();
 
     expect(await result).toEqual({ status: "loaded", items: ["orders"] });
   });

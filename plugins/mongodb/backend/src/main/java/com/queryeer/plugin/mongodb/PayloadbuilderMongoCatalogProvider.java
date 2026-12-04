@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.mongodb.client.MongoClient;
+import com.queryeer.backend.api.metadata.MetadataCache;
+import com.queryeer.backend.api.metadata.MetadataNode;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogProviderContributor;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogSqlEditorServices;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogSqlEditorServices.TableColumn;
@@ -25,7 +27,7 @@ import se.kuseman.payloadbuilder.catalog.mongodb.MongoCatalog;
  * <p>
  * Payloadbuilder's catalog builds its own client from these properties; a TLS connection that allows invalid certificates also sets {@link MongoCatalog#TLS_ALLOW_INVALID_CERTIFICATES_KEY}
  * (payloadbuilder 1.16). Table and column completion, hover and symbols come from the catalog's system tables, as for Queryeer's built-in catalogs. Payloadbuilder's {@code sys#columns} lists only
- * {@code _id} and single-field indexed fields, so the fields of a collection the query references are also sampled, as the explorer does but smaller
+ * {@code _id} and single-field indexed fields, so the sampled fields of a collection the query references are added from the plugin's metadata cache
  * ({@link PayloadbuilderCatalogSqlEditorServices#systemTables(TableColumns)}, Queryeer 0.23).
  * </p>
  */
@@ -38,13 +40,16 @@ final class PayloadbuilderMongoCatalogProvider implements PayloadbuilderCatalogP
     static final long COMPLETION_SAMPLE_MAX_TIME_MS = 2_000;
 
     private final MongoClientCache clients;
+    /** The plugin's metadata cache; null in tests without one. */
+    private final MetadataCache metadata;
     private final MongoCatalog catalog = new MongoCatalog();
     /** One instance: its cache of sampled fields lives in it. */
     private final PayloadbuilderCatalogSqlEditorServices editorServices = PayloadbuilderCatalogSqlEditorServices.systemTables(this::sampledColumns);
 
-    PayloadbuilderMongoCatalogProvider(MongoClientCache clients)
+    PayloadbuilderMongoCatalogProvider(MongoClientCache clients, MetadataCache metadata)
     {
         this.clients = clients;
+        this.metadata = metadata;
     }
 
     @Override
@@ -66,8 +71,9 @@ final class PayloadbuilderMongoCatalogProvider implements PayloadbuilderCatalogP
     }
 
     /**
-     * The fields of {@code database.collection} from a sample of {@value #COMPLETION_SAMPLE_SIZE} documents: top-level fields and those one level down ({@code payload.orderId}), with their types
-     * and how often they occurred. None without a connection, or when the sample fails or runs out of time.
+     * The fields of {@code database.collection}: top-level fields and those one level down ({@code payload.orderId}), with their types and how often they occurred. From the metadata cache when it
+     * has them. Else from a quick sample of {@value #COMPLETION_SAMPLE_SIZE} documents, and the cache is told the collection is in use, so it samples it fully in the background. None without a
+     * connection, or when the sample fails or runs out of time.
      */
     List<TableColumn> sampledColumns(TableColumnsRequest request)
     {
@@ -83,25 +89,46 @@ final class PayloadbuilderMongoCatalogProvider implements PayloadbuilderCatalogP
         {
             return List.of();
         }
-        MongoClient client = clients.get(connectionId)
-                .client();
-        List<Map<String, Object>> fields = MongoQueryEngineProvider.sampleFields(client, request.table()
-                .substring(0, dot),
-                request.table()
-                        .substring(dot + 1),
-                COMPLETION_SAMPLE_SIZE, COMPLETION_SAMPLE_MAX_TIME_MS);
-        return fields.stream()
-                .map(PayloadbuilderMongoCatalogProvider::tableColumn)
+        String database = request.table()
+                .substring(0, dot);
+        String collection = request.table()
+                .substring(dot + 1);
+        MetadataNode fields = cachedFields(connectionId, database, collection);
+        if (fields == null)
+        {
+            MongoClient client = clients.get(connectionId)
+                    .client();
+            fields = FieldSampler.sample(client.getDatabase(database), collection, COMPLETION_SAMPLE_SIZE, COMPLETION_SAMPLE_MAX_TIME_MS);
+            if (metadata != null)
+            {
+                MongoMetadataCrawler.recordUsage(metadata, connectionId, database, collection);
+            }
+        }
+        return FieldSampler.flatten(fields)
+                .stream()
+                .map(field -> new TableColumn(field.path(), field.types()
+                        .isEmpty() ? null
+                                : String.join(" | ", field.types()),
+                        field.describe()))
                 .toList();
     }
 
-    private static TableColumn tableColumn(Map<String, Object> field)
+    /** The collection's fields node from the metadata cache, or null when it hasn't sampled them yet. */
+    private MetadataNode cachedFields(String connectionId, String database, String collection)
     {
-        @SuppressWarnings("unchecked")
-        List<String> types = (List<String>) field.getOrDefault("types", List.of());
-        String detail = "In %d of %d sampled documents".formatted((Long) field.get("count"), (Long) field.get("sampled"));
-        return new TableColumn((String) field.get("name"), types.isEmpty() ? null
-                : String.join(" | ", types), detail);
+        if (metadata == null)
+        {
+            return null;
+        }
+        return metadata.snapshot(connectionId, List.of(database, collection), 3)
+                .flatMap(snapshot -> snapshot.nodes()
+                        .stream()
+                        .filter(node -> FieldSampler.KIND_FIELDS.equals(node.kind())
+                                // A failed sample: try the quick one
+                                && !node.attributes()
+                                        .containsKey("error"))
+                        .findFirst())
+                .orElse(null);
     }
 
     @Override

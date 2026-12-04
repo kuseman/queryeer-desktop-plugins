@@ -10,6 +10,8 @@ import com.queryeer.backend.api.BackendPluginContext;
 import com.queryeer.backend.api.DependencyExtension;
 import com.queryeer.backend.api.LargeValueStore;
 import com.queryeer.backend.api.PluginDescriptor;
+import com.queryeer.backend.api.metadata.MetadataCache;
+import com.queryeer.backend.api.metadata.MetadataCachePolicy;
 
 /** Backend entry point for the MongoDB plugin ({@code plugin.json} {@code backend.entrypointClass}). */
 public final class MongoBackendPlugin implements BackendPlugin
@@ -35,14 +37,18 @@ public final class MongoBackendPlugin implements BackendPlugin
 
         FileConnections fileConnections = new FileConnections();
         clients = new MongoClientCache(context.config(), context.logger());
-        provider = new MongoQueryEngineProvider(clients, fileConnections, largeValues, context.logger());
+        // Databases, collections, sampled fields and indexes, kept fresh in the background and on disk by Queryeer (0.26).
+        // It closes before deactivate, so its crawls may use the clients closed there.
+        MetadataCache metadata = context.metadataCache()
+                .register(new MongoMetadataCrawler(clients), MetadataCachePolicy.defaults());
+        provider = new MongoQueryEngineProvider(clients, fileConnections, largeValues, metadata, context.logger());
 
         context.fileSessions()
                 .register(fileConnections);
         context.queryEngines()
                 .register(provider);
         // A failing catalog extension is logged, and the MongoDB engine works without it
-        DependencyExtension.whenDependencyActive(context, PAYLOADBUILDER_PLUGIN_ID, PAYLOADBUILDER_CATALOG_EXTENSION, clients);
+        DependencyExtension.whenDependencyActive(context, PAYLOADBUILDER_PLUGIN_ID, PAYLOADBUILDER_CATALOG_EXTENSION, new MongoServices(clients, metadata));
         String changelog = changelog();
         if (changelog != null)
         {

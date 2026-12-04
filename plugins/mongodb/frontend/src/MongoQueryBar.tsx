@@ -6,7 +6,8 @@ import { readSelectedDatabase, resolveConnection } from "./binding.js";
 import { parseConnections } from "./connections.js";
 import { CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, QUERY_BAR_STATE_KEY } from "./constants.js";
 import { badgeFor, describeEntry, groupCollections } from "./collectionGroups.js";
-import { collectionsOf, describeTypes, fieldsOf, formatCount, refreshFields, subscribeExplorer, valuesOf, type FieldInfo, type FieldValues } from "./MongoExplorer.js";
+import { describeTypes, formatCount } from "./MongoExplorer.js";
+import { collectionsOf, fieldsOf, refreshCollection, subscribeMetadata, valuesOf, type FieldInfo, type FieldValues } from "./mongoMetadata.js";
 import {
   LIMIT_CHOICES,
   OPERATOR_LABELS,
@@ -67,7 +68,7 @@ export function MongoQueryBar({ context, fileId }: { context: PluginContext; fil
   useEffect(() => {
     const filesSubscription = context.files.subscribe(rerender);
     const settingsSubscription = context.settings.subscribe(rerender);
-    const unsubscribeExplorer = subscribeExplorer(rerender);
+    const unsubscribeExplorer = subscribeMetadata(rerender);
     return () => {
       filesSubscription.dispose();
       settingsSubscription.dispose();
@@ -465,7 +466,7 @@ function useFields({ context, connectionId, database, state }: BuilderProps): { 
   return {
     fields: loadable.status === "loaded" ? loadable.items : [],
     status,
-    refresh: () => refreshFields(context, connectionId, database, state.collection)
+    refresh: () => refreshCollection(context, connectionId, database, state.collection)
   };
 }
 

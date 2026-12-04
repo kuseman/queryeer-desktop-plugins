@@ -37,21 +37,22 @@ import com.queryeer.backend.api.OutputSeverity;
 import com.queryeer.backend.api.QueryEngineProvider;
 import com.queryeer.backend.api.QueryPublisher;
 import com.queryeer.backend.api.SecuritySessionClosedException;
+import com.queryeer.backend.api.metadata.MetadataCache;
 import com.queryeer.backend.contract.query.QueryExecuteOptions;
 import com.queryeer.backend.contract.query.QueryOutputArtifact;
 
 /** The {@code mongodb} query engine. Thread-safe: executions run on host threads, and {@code invoke}/{@code cancel} may arrive concurrently. */
 final class MongoQueryEngineProvider implements QueryEngineProvider
 {
-    static final String ACTION_DATABASES = "mongodb.databases";
     /** Execution intents the host's plan support uses (QueryExecuteOptions.intent). */
     static final String INTENT_ESTIMATED_PLAN = "plan.estimated";
     static final String INTENT_ACTUAL_PLAN = "plan.actual";
     static final String ACTION_PING = "mongodb.ping";
     static final String ACTION_TEST_CONNECTION = "mongodb.testConnection";
-    static final String ACTION_COLLECTIONS = "mongodb.collections";
-    static final String ACTION_INDEXES = "mongodb.indexes";
-    static final String ACTION_FIELDS = "mongodb.fields";
+    /**
+     * A database's estimated document counts, read live: they change all the time, so the metadata cache, which holds the databases, collections, fields and indexes, leaves them out.
+     */
+    static final String ACTION_COLLECTION_COUNTS = "mongodb.collectionCounts";
     static final String ACTION_VALUES = "mongodb.values";
     static final String ACTION_DOCUMENTS = "mongodb.documents";
     /** Parses and checks a file's text as a run would, without a connection: the editor's diagnostics. */
@@ -65,14 +66,6 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
     /** Collections larger than this get suggestions from a random sample: a full scan rarely finishes within the time limit. */
     static final long VALUE_SUGGESTION_EXACT_MAX_DOCUMENTS = 100_000;
     static final int VALUE_SUGGESTION_SAMPLE_SIZE = 1_000;
-    static final int FIELD_SAMPLE_SIZE = 1000;
-    static final long FIELD_SAMPLE_MAX_TIME_MS = 10_000;
-    /** At most this many fields one level down per embedded document, so map-like documents (IDs or dates as keys) do not flood the lists. */
-    static final int FIELD_SAMPLE_MAX_CHILDREN = 200;
-    /** Upper bound on distinct (parent, key) groups the sample returns, keeping the $facet output well under 16 MB. */
-    static final int FIELD_SAMPLE_MAX_NESTED = 5_000;
-    /** Element types are read from the first this many elements of each sampled array. */
-    static final int FIELD_SAMPLE_MAX_ELEMENTS = 50;
     static final String STATE_CONNECTION_ID = "connectionId";
     static final String STATE_DATABASE = "database";
 
@@ -80,6 +73,8 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
     private final FileConnections fileConnections;
     private final LargeValueStore largeValues;
     private final LoggerService logger;
+    /** Told which collections queries use, so it keeps their fields fresh; null in tests without one. */
+    private final MetadataCache metadata;
     private final CommandPolicy policy = new CommandPolicy();
     private final CommandRunner runner;
     private final Map<String, Execution> executions = new ConcurrentHashMap<>();
@@ -89,11 +84,12 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
             .name("mongodb-timeout-watchdog")
             .factory());
 
-    MongoQueryEngineProvider(MongoClientCache clients, FileConnections fileConnections, LargeValueStore largeValues, LoggerService logger)
+    MongoQueryEngineProvider(MongoClientCache clients, FileConnections fileConnections, LargeValueStore largeValues, MetadataCache metadata, LoggerService logger)
     {
         this.clients = clients;
         this.fileConnections = fileConnections;
         this.largeValues = largeValues;
+        this.metadata = metadata;
         this.logger = logger;
         this.runner = new CommandRunner(logger);
     }
@@ -130,7 +126,8 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
 
             Map<?, ?> state = engineState instanceof Map<?, ?> map ? map
                     : Map.of();
-            MongoClientCache.Handle handle = clients.get(resolveConnectionId(fileId, state));
+            String connectionId = resolveConnectionId(fileId, state);
+            MongoClientCache.Handle handle = clients.get(connectionId);
             execution.useClient(handle.client());
 
             CommandRunner.Deadline deadline = CommandRunner.Deadline.in(timeoutMs);
@@ -152,6 +149,7 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
                     return;
                 }
                 String database = resolveDatabase(command, state, handle.settings());
+                recordUsage(connectionId, database, command.command());
                 // An explain written by hand shows its reply as rows, and as a plan graph in the Plan output
                 rowCount += runner.run(execution, handle.client(), database, command, new ResultSetWriter(publisher, values), deadline,
                         reply -> plans.add(planArtifact(reply, plans.size() + 1, "Query plan", command)));
@@ -273,11 +271,7 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
 
         return switch (action)
         {
-            case ACTION_DATABASES -> client.listDatabaseNames()
-                    .into(new ArrayList<>());
-            case ACTION_COLLECTIONS -> listCollections(client, requiredText(map, "database"));
-            case ACTION_INDEXES -> listIndexes(client, requiredText(map, "database"), requiredText(map, "collection"));
-            case ACTION_FIELDS -> sampleFields(client, requiredText(map, "database"), requiredText(map, "collection"), FIELD_SAMPLE_SIZE, FIELD_SAMPLE_MAX_TIME_MS);
+            case ACTION_COLLECTION_COUNTS -> collectionCounts(client, requiredText(map, "database"));
             case ACTION_DOCUMENTS -> documentsById(client, requiredText(map, "database"), requiredText(map, "collection"), requiredText(map, "ids"));
             case ACTION_VALUES -> distinctValues(client, requiredText(map, "database"), requiredText(map, "collection"), requiredText(map, "field"), VALUE_SUGGESTION_EXACT_MAX_DOCUMENTS);
             case ACTION_PING -> {
@@ -327,231 +321,71 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
     }
 
     /**
-     * Collections and views of a database for the explorer tree, sorted by name: {@code { name, type, count }}. {@code count} is the metadata-based estimate (cheap on large collections), and
-     * {@code null} for views or when the estimate is not available.
+     * The estimated document count of each collection and time-series collection of a database, by name: the metadata-based estimate, cheap on large collections. A collection the user cannot count
+     * is left out, and views have none.
      */
-    private List<Map<String, Object>> listCollections(MongoClient client, String database)
+    static Map<String, Long> collectionCounts(MongoClient client, String database)
     {
         MongoDatabase db = client.getDatabase(database);
-        List<Map<String, Object>> result = new ArrayList<>();
+        Map<String, Long> result = new LinkedHashMap<>();
         for (BsonDocument info : db.listCollections(BsonDocument.class))
         {
             String name = info.getString("name")
                     .getValue();
             String type = info.getString("type", new BsonString("collection"))
                     .getValue();
-            Long count = null;
-            if ("collection".equals(type)
-                    || "timeseries".equals(type))
-            {
-                try
-                {
-                    count = db.getCollection(name)
-                            .estimatedDocumentCount();
-                }
-                catch (MongoException e)
-                {
-                    // Count is a convenience; a collection the user cannot count is still listed
-                }
-            }
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("name", name);
-            entry.put("type", type);
-            entry.put("count", count);
-
-            // Details for tooltips: what a view is defined on, and how a time-series collection is keyed
-            BsonDocument options = info.getDocument("options", new BsonDocument());
-            if ("view".equals(type))
-            {
-                entry.put("viewOn", options.getString("viewOn", new BsonString(""))
-                        .getValue());
-                entry.put("pipeline", ValueMapper.json(options.getArray("pipeline", new BsonArray())));
-            }
-            BsonDocument timeseries = options.getDocument("timeseries", null);
-            if (timeseries != null)
-            {
-                entry.put("timeField", timeseries.getString("timeField", new BsonString(""))
-                        .getValue());
-                if (timeseries.containsKey("metaField"))
-                {
-                    entry.put("metaField", timeseries.getString("metaField")
-                            .getValue());
-                }
-                if (timeseries.containsKey("granularity"))
-                {
-                    entry.put("granularity", timeseries.getString("granularity")
-                            .getValue());
-                }
-            }
-            // Document validation rules ($jsonSchema or query operators), with how strictly they are enforced
-            BsonDocument validator = options.getDocument("validator", null);
-            if (validator != null
-                    && !validator.isEmpty())
-            {
-                entry.put("validator", ValueMapper.json(validator));
-                entry.put("validationLevel", options.getString("validationLevel", new BsonString("strict"))
-                        .getValue());
-                entry.put("validationAction", options.getString("validationAction", new BsonString("error"))
-                        .getValue());
-            }
-            result.add(entry);
-        }
-        result.sort(Comparator.comparing(entry -> ((String) entry.get("name")).toLowerCase(Locale.ROOT)));
-        return result;
-    }
-
-    /** Indexes of a collection for the explorer tree: {@code { name, key, unique }} with {@code key} as relaxed Extended JSON. */
-    private static List<Map<String, Object>> listIndexes(MongoClient client, String database, String collection)
-    {
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (BsonDocument index : client.getDatabase(database)
-                .getCollection(collection)
-                .listIndexes(BsonDocument.class))
-        {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("name", index.getString("name", new BsonString(""))
-                    .getValue());
-            entry.put("key", ValueMapper.json(index.getDocument("key", new BsonDocument())));
-            entry.put("unique", index.getBoolean("unique", BsonBoolean.FALSE)
-                    .getValue());
-            result.add(entry);
-        }
-        return result;
-    }
-
-    /**
-     * Fields of a collection or view, inferred from a random sample (MongoDB has no declared schema): {@code { name, types, count, sampled }} for top-level fields, _id first and then most common.
-     * Each field that holds an embedded document is followed by its own fields one level down ({@code payload.orderId}), with {@code parent} set and at most {@value #FIELD_SAMPLE_MAX_CHILDREN} per
-     * parent. Keys that dot notation cannot address (containing '.' or starting with '$') are left out one level down. The server stops the sampling after {@code maxTimeMs}: the explorer waits
-     * {@value #FIELD_SAMPLE_MAX_TIME_MS} ms for {@value #FIELD_SAMPLE_SIZE} documents, SQL completion less.
-     */
-    static List<Map<String, Object>> sampleFields(MongoClient client, String database, String collection, int sampleSize, long maxTimeMs)
-    {
-        List<BsonDocument> pipeline = List.of(BsonDocument.parse("{ \"$sample\": { \"size\": " + sampleSize + " } }"), BsonDocument.parse("""
-                { "$facet": {
-                    "sampled": [ { "$count": "n" } ],
-                    "fields": [
-                        { "$project": { "kv": { "$objectToArray": "$$ROOT" } } },
-                        { "$unwind": "$kv" },
-                        { "$group": { "_id": "$kv.k", "count": { "$sum": 1 }, "types": { "$addToSet": { "$type": "$kv.v" } }, "elementTypes": %s } }
-                    ],
-                    "nested": [
-                        { "$project": { "kv": { "$objectToArray": "$$ROOT" } } },
-                        { "$unwind": "$kv" },
-                        { "$match": { "$expr": { "$eq": [ { "$type": "$kv.v" }, "object" ] } } },
-                        { "$project": { "parent": "$kv.k", "sub": { "$objectToArray": "$kv.v" } } },
-                        { "$unwind": "$sub" },
-                        { "$group": { "_id": { "parent": "$parent", "key": "$sub.k" }, "count": { "$sum": 1 }, "types": { "$addToSet": { "$type": "$sub.v" } }, "elementTypes": %s } },
-                        { "$sort": { "count": -1 } },
-                        { "$limit": %d }
-                    ]
-                } }
-                """.formatted(elementTypes("$kv.v"), elementTypes("$sub.v"), FIELD_SAMPLE_MAX_NESTED)));
-        BsonDocument facet = client.getDatabase(database)
-                .getCollection(collection, BsonDocument.class)
-                .aggregate(pipeline)
-                .maxTime(maxTimeMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .first();
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        if (facet == null)
-        {
-            return result;
-        }
-        BsonArray sampledArray = facet.getArray("sampled", new BsonArray());
-        long sampled = sampledArray.isEmpty() ? 0
-                : sampledArray.get(0)
-                        .asDocument()
-                        .get("n")
-                        .asNumber()
-                        .longValue();
-        List<Map<String, Object>> topLevel = new ArrayList<>();
-        for (BsonValue value : facet.getArray("fields", new BsonArray()))
-        {
-            BsonDocument field = value.asDocument();
-            topLevel.add(sampledField(field.getString("_id")
-                    .getValue(), null, field, sampled));
-        }
-        Map<String, List<Map<String, Object>>> children = new LinkedHashMap<>();
-        for (BsonValue value : facet.getArray("nested", new BsonArray()))
-        {
-            BsonDocument field = value.asDocument();
-            BsonDocument id = field.getDocument("_id");
-            String parent = id.getString("parent")
-                    .getValue();
-            String key = id.getString("key")
-                    .getValue();
-            if (key.isEmpty()
-                    || key.contains(".")
-                    || key.startsWith("$"))
+            if (!"collection".equals(type)
+                    && !"timeseries".equals(type))
             {
                 continue;
             }
-            children.computeIfAbsent(parent, _ -> new ArrayList<>())
-                    .add(sampledField(parent + "." + key, parent, field, sampled));
-        }
-        // _id first, then most common, then by name
-        topLevel.sort(Comparator.<Map<String, Object>, Boolean>comparing(entry -> !"_id".equals(entry.get("name")))
-                .thenComparing(FIELD_ORDER));
-        for (Map<String, Object> entry : topLevel)
-        {
-            result.add(entry);
-            List<Map<String, Object>> nested = children.getOrDefault(entry.get("name"), List.of());
-            result.addAll(nested.stream()
-                    .sorted(FIELD_ORDER)
-                    .limit(FIELD_SAMPLE_MAX_CHILDREN)
-                    .toList());
+            try
+            {
+                result.put(name, db.getCollection(name)
+                        .estimatedDocumentCount());
+            }
+            catch (MongoException e)
+            {
+                // Count is a convenience; a collection the user cannot count is still listed
+            }
         }
         return result;
     }
 
     /**
-     * Accumulates the $type names of the elements of array values (the first {@value #FIELD_SAMPLE_MAX_ELEMENTS} of each), as a set of lists that {@link #sampledField} flattens. A query on an array
-     * field matches its elements, so the query bar types its conditions from these.
+     * Tells the metadata cache that a query used a collection, so it keeps its fields fresh: the collection a command names ({@code find}, {@code aggregate}, {@code count}...), also inside a
+     * hand-written {@code explain}. Nothing for database-wide commands ({@code aggregate: 1}, {@code dbStats}), and nothing for a name the cache doesn't list as a collection of the database (a
+     * typo, or a user name in {@code usersInfo}): usage is stored, and would keep crawling a collection that isn't there.
      */
-    private static String elementTypes(String value)
+    private void recordUsage(String connectionId, String database, BsonDocument command)
     {
-        return """
-                { "$addToSet": { "$cond": [ { "$isArray": "%1$s" }, { "$map": { "input": { "$slice": [ "%1$s", %2$d ] }, "in": { "$type": "$$this" } } }, [] ] } }""".formatted(value,
-                FIELD_SAMPLE_MAX_ELEMENTS);
+        String collection = collectionOf(command);
+        if (metadata == null
+                || collection == null
+                || collection.isEmpty())
+        {
+            return;
+        }
+        MongoMetadataCrawler.recordUsage(metadata, connectionId, database, collection);
     }
 
-    /** Most common first, then by name. */
-    private static final Comparator<Map<String, Object>> FIELD_ORDER = Comparator.<Map<String, Object>, Long>comparing(entry -> -((Long) entry.get("count")))
-            .thenComparing(entry -> ((String) entry.get("name")).toLowerCase(Locale.ROOT));
-
-    private static Map<String, Object> sampledField(String name, String parent, BsonDocument group, long sampled)
+    /** The collection a command runs on: the value of its first key when that is a name. */
+    static String collectionOf(BsonDocument command)
     {
-        List<String> types = new ArrayList<>();
-        for (BsonValue type : group.getArray("types", new BsonArray()))
+        if (command.isEmpty())
         {
-            types.add(type.asString()
-                    .getValue());
+            return null;
         }
-        types.sort(Comparator.naturalOrder());
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("name", name);
-        if (parent != null)
+        String name = command.getFirstKey();
+        BsonValue value = command.get(name);
+        if ("explain".equals(name)
+                && value.isDocument())
         {
-            entry.put("parent", parent);
+            return collectionOf(value.asDocument());
         }
-        entry.put("types", types);
-        java.util.TreeSet<String> elementTypes = new java.util.TreeSet<>();
-        for (BsonValue list : group.getArray("elementTypes", new BsonArray()))
-        {
-            list.asArray()
-                    .forEach(type -> elementTypes.add(type.asString()
-                            .getValue()));
-        }
-        if (!elementTypes.isEmpty())
-        {
-            entry.put("elementTypes", List.copyOf(elementTypes));
-        }
-        entry.put("count", group.get("count")
-                .asNumber()
-                .longValue());
-        entry.put("sampled", sampled);
-        return entry;
+        return value.isString() ? value.asString()
+                .getValue()
+                : null;
     }
 
     /**

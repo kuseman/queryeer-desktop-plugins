@@ -9,13 +9,16 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.net.URI;
 import java.io.StringWriter;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -45,6 +48,9 @@ import com.queryeer.backend.api.LoggerService;
 import com.queryeer.backend.api.OutputSeverity;
 import com.queryeer.backend.api.SecuritySessionClosedException;
 import com.queryeer.backend.api.SettingsModule;
+import com.queryeer.backend.api.metadata.MetadataCache;
+import com.queryeer.backend.api.metadata.MetadataNode;
+import com.queryeer.backend.api.metadata.MetadataSnapshot;
 import com.queryeer.backend.contract.query.QueryExecuteOptions;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogSqlEditorServices;
 
@@ -75,6 +81,7 @@ abstract class BaseMongoContainerTest
     private MongoQueryEngineProvider provider;
     private FileConnections fileConnections;
     private MongoClientCache clientCache;
+    private LoggerService logger;
 
     /** @param image the MongoDB image to test against, with an exact version, e.g. {@code mongo:8.0.38} */
     BaseMongoContainerTest(String image)
@@ -130,7 +137,7 @@ abstract class BaseMongoContainerTest
     void payloadbuilderQueriesThroughThePluginsCatalogAndConnection()
     {
         // The plugin's mongodb catalog with payloadbuilder's catalog code and this plugin's driver: catches a driver upgrade that breaks the catalog
-        PayloadbuilderMongoCatalogProvider catalogProvider = new PayloadbuilderMongoCatalogProvider(clientCache);
+        PayloadbuilderMongoCatalogProvider catalogProvider = new PayloadbuilderMongoCatalogProvider(clientCache, null);
         CatalogRegistry registry = new CatalogRegistry();
         registry.registerCatalog("mongo", catalogProvider.createCatalog());
         QuerySession session = new QuerySession(registry);
@@ -154,15 +161,15 @@ abstract class BaseMongoContainerTest
     @Test
     void sqlCompletionGetsTheSampledFieldsOfACollection()
     {
-        PayloadbuilderMongoCatalogProvider catalogProvider = new PayloadbuilderMongoCatalogProvider(clientCache);
+        PayloadbuilderMongoCatalogProvider catalogProvider = new PayloadbuilderMongoCatalogProvider(clientCache, null);
 
         List<PayloadbuilderCatalogSqlEditorServices.TableColumn> columns = catalogProvider.sampledColumns(columnsRequest(Map.of("connectionId", "local"), "shop.orders"));
 
         Map<String, PayloadbuilderCatalogSqlEditorServices.TableColumn> byName = new LinkedHashMap<>();
         columns.forEach(column -> byName.put(column.name(), column));
         assertEquals(List.of("_id", "status", "total", "customer", "customer.name", "note", "tags"), new ArrayList<>(byName.keySet()));
-        assertEquals(new PayloadbuilderCatalogSqlEditorServices.TableColumn("total", "int", "In 5 of 5 sampled documents"), byName.get("total"));
-        assertEquals(new PayloadbuilderCatalogSqlEditorServices.TableColumn("customer.name", "string", "In 2 of 5 sampled documents"), byName.get("customer.name"));
+        assertEquals(new PayloadbuilderCatalogSqlEditorServices.TableColumn("total", "int", "In all 5 sampled documents"), byName.get("total"));
+        assertEquals(new PayloadbuilderCatalogSqlEditorServices.TableColumn("customer.name", "string", "In 40% of 5 sampled documents"), byName.get("customer.name"));
         assertEquals("array", byName.get("tags")
                 .type());
         // Nothing to sample without a connection or a database.collection name
@@ -198,7 +205,7 @@ abstract class BaseMongoContainerTest
         connections.add(Map.of("connectionId", "disabled", "hosts", hosts, "enabled", false));
         ConfigService config = new FakeConfig(new SettingsModule(MongoConnectionSettings.MODULE_ID, 1, "now", Map.of(MongoConnectionSettings.CONNECTIONS_SETTING_ID, connections)));
 
-        LoggerService logger = new LoggerService()
+        logger = new LoggerService()
         {
             @Override
             public void info(String message)
@@ -217,7 +224,7 @@ abstract class BaseMongoContainerTest
         };
         fileConnections = new FileConnections();
         clientCache = new MongoClientCache(config, logger);
-        provider = new MongoQueryEngineProvider(clientCache, fileConnections, LargeValueStore.inlineOnly(), logger);
+        provider = new MongoQueryEngineProvider(clientCache, fileConnections, LargeValueStore.inlineOnly(), null, logger);
     }
 
     @Test
@@ -559,12 +566,8 @@ abstract class BaseMongoContainerTest
     }
 
     @Test
-    void invokeListsDatabasesAndPings()
+    void invokePings()
     {
-        @SuppressWarnings("unchecked")
-        List<String> databases = (List<String>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_DATABASES, Map.of("connectionId", "local"));
-        assertTrue(databases.containsAll(List.of("shop", "other")));
-
         @SuppressWarnings("unchecked")
         Map<String, Object> ping = (Map<String, Object>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_PING, Map.of("engineState", local()));
         assertEquals(true, ping.get("ok"));
@@ -572,7 +575,23 @@ abstract class BaseMongoContainerTest
     }
 
     @Test
-    void invokeListsCollectionsWithCountsAndIndexes()
+    void crawlerKeepsEnabledConnectionsWithAFingerprintWithoutThePassword() throws Exception
+    {
+        MongoMetadataCrawler crawler = new MongoMetadataCrawler(clientCache);
+        assertEquals(List.of("local", "nodefault", "locked"), crawler.connectionIds(), "disabled connections are left out");
+        assertEquals("local", crawler.connectionTitle("local"));
+        assertEquals(64, crawler.connectionFingerprint("local")
+                .length());
+        assertTrue(!crawler.connectionFingerprint("local")
+                .equals(crawler.connectionFingerprint("locked")), "another user sees another cluster");
+        // The fingerprint never needs the vault; a crawl does, and the host unlocks it
+        assertEquals(64, crawler.connectionFingerprint("locked")
+                .length());
+        assertThrows(SecuritySessionClosedException.class, () -> crawler.crawl("locked", List.of()));
+    }
+
+    @Test
+    void crawlerListsDatabasesWithTheirCollectionsViewsAndDefinitions() throws Exception
     {
         seedClient.getDatabase("shop")
                 .getCollection("orders")
@@ -586,49 +605,63 @@ abstract class BaseMongoContainerTest
                         .validationAction(ValidationAction.WARN)));
         try
         {
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> collections = (List<Map<String, Object>>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_COLLECTIONS,
-                    Map.of("connectionId", "local", "database", "shop"));
-            Map<String, Object> orders = collections.stream()
-                    .filter(c -> "orders".equals(c.get("name")))
-                    .findFirst()
-                    .orElseThrow();
-            assertEquals("collection", orders.get("type"));
-            assertEquals(5L, orders.get("count"));
-            Map<String, Object> view = collections.stream()
-                    .filter(c -> "openOrders".equals(c.get("name")))
-                    .findFirst()
-                    .orElseThrow();
-            assertEquals("view", view.get("type"));
-            assertNull(view.get("count"));
-            assertEquals("orders", view.get("viewOn"));
-            assertEquals("[{\"$match\": {\"status\": \"open\"}}]", view.get("pipeline"));
-            Map<String, Object> metrics = collections.stream()
-                    .filter(c -> "metrics".equals(c.get("name")))
-                    .findFirst()
-                    .orElseThrow();
-            assertEquals("timeseries", metrics.get("type"));
-            assertEquals("ts", metrics.get("timeField"));
-            assertEquals("sensor", metrics.get("metaField"));
-            assertNull(orders.get("validator"));
-            Map<String, Object> customers = collections.stream()
-                    .filter(c -> "customers".equals(c.get("name")))
-                    .findFirst()
-                    .orElseThrow();
-            assertEquals("{\"$jsonSchema\": {\"required\": [\"email\"]}}", customers.get("validator"));
-            assertEquals("strict", customers.get("validationLevel"));
-            assertEquals("warn", customers.get("validationAction"));
+            MongoMetadataCrawler crawler = new MongoMetadataCrawler(clientCache);
+            List<MetadataNode> databases = crawler.crawl("local", List.of());
+            assertTrue(databases.stream()
+                    .map(MetadataNode::name)
+                    .toList()
+                    .containsAll(List.of("shop", "other")));
+            MetadataNode shop = child(databases, "shop");
+            assertEquals(MongoMetadataCrawler.KIND_DATABASE, shop.kind());
+            assertFalse(shop.crawlable(), "its collections come with the root");
 
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> indexes = (List<Map<String, Object>>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_INDEXES,
-                    Map.of("connectionId", "local", "database", "shop", "collection", "orders"));
-            assertEquals(List.of("_id_", "status_1_total_-1"), indexes.stream()
-                    .map(i -> i.get("name"))
+            MetadataNode orders = child(shop.children(), "orders");
+            assertEquals(MongoMetadataCrawler.KIND_COLLECTION, orders.kind());
+            assertTrue(orders.crawlable(), "fields and indexes are a level of their own");
+            assertEquals(Map.of("type", "collection"), orders.attributes(), "no document count: it changes all the time");
+            MetadataNode view = child(shop.children(), "openOrders");
+            assertEquals("view", view.attributes()
+                    .get("type"));
+            assertEquals("orders", view.attributes()
+                    .get("viewOn"));
+            assertEquals("[{\"$match\": {\"status\": \"open\"}}]", view.attributes()
+                    .get("pipeline"));
+            MetadataNode metrics = child(shop.children(), "metrics");
+            assertEquals("timeseries", metrics.attributes()
+                    .get("type"));
+            assertEquals("ts", metrics.attributes()
+                    .get("timeField"));
+            assertEquals("sensor", metrics.attributes()
+                    .get("metaField"));
+            MetadataNode customers = child(shop.children(), "customers");
+            assertEquals("{\"$jsonSchema\": {\"required\": [\"email\"]}}", customers.attributes()
+                    .get("validator"));
+            assertEquals("strict", customers.attributes()
+                    .get("validationLevel"));
+            assertEquals("warn", customers.attributes()
+                    .get("validationAction"));
+
+            List<MetadataNode> ordersLevel = crawler.crawl("local", List.of("shop", "orders"));
+            assertEquals(List.of(FieldSampler.FIELDS, MongoMetadataCrawler.INDEXES), ordersLevel.stream()
+                    .map(MetadataNode::name)
                     .toList());
-            assertEquals("{\"status\": 1, \"total\": -1}", indexes.get(1)
-                    .get("key"));
+            List<MetadataNode> indexes = child(ordersLevel, MongoMetadataCrawler.INDEXES).children();
+            assertEquals(List.of("_id_", "status_1_total_-1"), indexes.stream()
+                    .map(MetadataNode::name)
+                    .toList());
+            assertEquals(Map.of("key", "{\"status\": 1, \"total\": -1}", "unique", false), indexes.get(1)
+                    .attributes());
+            assertEquals(List.of(FieldSampler.FIELDS), crawler.crawl("local", List.of("shop", "openOrders"))
+                    .stream()
+                    .map(MetadataNode::name)
+                    .toList(), "a view has no indexes");
+            assertThrows(IllegalArgumentException.class, () -> crawler.crawl("local", List.of("shop", "missing")));
 
-            assertThrows(IllegalArgumentException.class, () -> provider.invoke("file-1", MongoQueryEngineProvider.ACTION_COLLECTIONS, Map.of("connectionId", "local")));
+            @SuppressWarnings("unchecked")
+            Map<String, Long> counts = (Map<String, Long>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_COLLECTION_COUNTS, Map.of("connectionId", "local", "database", "shop"));
+            assertEquals(5L, counts.get("orders"), "counts are read live");
+            assertFalse(counts.containsKey("openOrders"), "a view has no count");
+            assertThrows(IllegalArgumentException.class, () -> provider.invoke("file-1", MongoQueryEngineProvider.ACTION_COLLECTION_COUNTS, Map.of("connectionId", "local")));
         }
         finally
         {
@@ -648,72 +681,205 @@ abstract class BaseMongoContainerTest
     }
 
     @Test
-    void invokeSamplesFieldsWithTypesAndFrequency()
+    void crawlerSamplesFieldsWithTypesAndPresence() throws Exception
     {
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> fields = (List<Map<String, Object>>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_FIELDS,
-                Map.of("connectionId", "local", "database", "shop", "collection", "orders"));
-
-        assertEquals("_id", fields.get(0)
-                .get("name"), "_id comes first");
-        Map<String, Map<String, Object>> byName = new HashMap<>();
-        fields.forEach(f -> byName.put((String) f.get("name"), f));
-        assertEquals(List.of("_id", "status", "total", "customer", "customer.name", "note", "tags"), fields.stream()
-                .map(f -> f.get("name"))
-                .toList(), "_id, then most common, then by name; embedded fields follow their parent");
-        assertEquals("customer", byName.get("customer.name")
-                .get("parent"));
-        assertEquals(2L, byName.get("customer.name")
-                .get("count"));
-        assertEquals(5L, byName.get("status")
-                .get("count"));
-        assertEquals(5L, byName.get("status")
-                .get("sampled"));
-        assertEquals(List.of("string"), byName.get("status")
+        MetadataNode fields = child(new MongoMetadataCrawler(clientCache).crawl("local", List.of("shop", "orders")), FieldSampler.FIELDS);
+        assertEquals(5L, ((Number) fields.attributes()
+                .get("sampled")).longValue());
+        assertEquals(List.of("_id", "status", "total", "customer", "note", "tags"), fields.children()
+                .stream()
+                .map(MetadataNode::name)
+                .toList(), "_id, then most common, then by name");
+        MetadataNode customer = child(fields.children(), "customer");
+        assertEquals(List.of("object"), customer.attributes()
                 .get("types"));
-        assertEquals(1L, byName.get("note")
-                .get("count"));
-        assertEquals(List.of("object"), byName.get("customer")
+        assertEquals(40, customer.attributes()
+                .get("presence"));
+        assertEquals(List.of("name"), customer.children()
+                .stream()
+                .map(MetadataNode::name)
+                .toList(), "embedded fields are the field's children");
+        assertEquals(40, customer.children()
+                .get(0)
+                .attributes()
+                .get("presence"));
+        MetadataNode status = child(fields.children(), "status");
+        assertEquals(Map.of("types", List.of("string"), "presence", 100), status.attributes());
+        assertEquals(20, child(fields.children(), "note").attributes()
+                .get("presence"));
+        MetadataNode tags = child(fields.children(), "tags");
+        assertEquals(List.of("array"), tags.attributes()
                 .get("types"));
-        assertEquals(List.of("array"), byName.get("tags")
-                .get("types"));
-        assertEquals(List.of("string"), byName.get("tags")
+        assertEquals(List.of("string"), tags.attributes()
                 .get("elementTypes"), "what a condition on the array compares against");
-        assertFalse(byName.get("status")
-                .containsKey("elementTypes"));
+
+        assertEquals(List.of("_id", "status", "total", "customer", "customer.name", "note", "tags"), FieldSampler.flatten(fields)
+                .stream()
+                .map(FieldSampler.Field::path)
+                .toList(), "dotted paths for completion, embedded fields after their parent");
     }
 
     @Test
-    void invokeSamplesFieldsOneLevelDown()
+    void crawlerSamplesFieldsOneLevelDownAndCollapsesDataKeys() throws Exception
     {
         MongoCollection<Document> events = seedClient.getDatabase("shop")
                 .getCollection("kafka_events");
+        Document byUser = new Document();
+        for (int i = 0; i <= FieldSampler.MAX_CHILDREN; i++)
+        {
+            byUser.append("u_" + i, i % 2 == 0 ? i
+                    : "x");
+        }
         events.insertMany(List.of(Document.parse("{ \"payload\": { \"orderId\": 1, \"status\": \"new\", \"meta\": { \"deep\": 1 }, \"a.b\": 1, \"$odd\": 1 } }"),
-                Document.parse("{ \"payload\": { \"orderId\": 2, \"lines\": [] } }"), Document.parse("{ \"payload\": \"not a document\" }"), Document.parse("{ \"items\": [ { \"sku\": \"x\" } ] }")));
+                Document.parse("{ \"payload\": { \"orderId\": 2, \"lines\": [] } }"), Document.parse("{ \"payload\": \"not a document\" }"), Document.parse("{ \"items\": [ { \"sku\": \"x\" } ] }"),
+                new Document("scores", byUser)));
         try
         {
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> fields = (List<Map<String, Object>>) provider.invoke("file-1", MongoQueryEngineProvider.ACTION_FIELDS,
-                    Map.of("connectionId", "local", "database", "shop", "collection", "kafka_events"));
+            MetadataNode fields = child(new MongoMetadataCrawler(clientCache).crawl("local", List.of("shop", "kafka_events")), FieldSampler.FIELDS);
 
-            assertEquals(List.of("_id", "payload", "payload.orderId", "payload.lines", "payload.meta", "payload.status", "items"), fields.stream()
-                    .map(f -> f.get("name"))
-                    .toList(), "one level down only, no keys dot notation cannot address, nothing inside arrays");
-            Map<String, Object> orderId = fields.get(2);
-            assertEquals(List.of("int"), orderId.get("types"));
-            assertEquals(2L, orderId.get("count"));
-            assertEquals(4L, orderId.get("sampled"));
-            assertEquals(List.of("object", "string"), fields.get(1)
+            MetadataNode payload = child(fields.children(), "payload");
+            assertEquals(List.of("object", "string"), payload.attributes()
                     .get("types"));
-            assertEquals(List.of("object"), fields.get(6)
-                    .get("elementTypes"), "items holds documents");
-            assertFalse(fields.get(3)
+            assertEquals(List.of("orderId", "lines", "meta", "status"), payload.children()
+                    .stream()
+                    .map(MetadataNode::name)
+                    .toList(), "one level down only, no keys dot notation cannot address");
+            MetadataNode orderId = payload.children()
+                    .get(0);
+            assertEquals(List.of("int"), orderId.attributes()
+                    .get("types"));
+            assertEquals(40, orderId.attributes()
+                    .get("presence"));
+            assertFalse(payload.children()
+                    .get(1)
+                    .attributes()
                     .containsKey("elementTypes"), "payload.lines was only sampled empty");
+            assertEquals(List.of("object"), child(fields.children(), "items").attributes()
+                    .get("elementTypes"), "items holds documents");
+
+            // Keyed by user id: the keys are data, so only their number and value types are kept
+            MetadataNode scores = child(fields.children(), "scores");
+            assertEquals(1, scores.children()
+                    .size());
+            MetadataNode dynamic = scores.children()
+                    .get(0);
+            assertEquals(FieldSampler.KIND_DYNAMIC_KEYS, dynamic.kind());
+            assertEquals(Map.of("keyCount", FieldSampler.MAX_CHILDREN + 1, "types", List.of("int", "string")), dynamic.attributes());
+            assertFalse(FieldSampler.flatten(fields)
+                    .stream()
+                    .anyMatch(field -> field.path()
+                            .startsWith("scores.")), "no column per key in completion");
         }
         finally
         {
             events.drop();
         }
+    }
+
+    @Test
+    void crawlerListsTheMostCommonTopLevelKeysAndCountsTheRest() throws Exception
+    {
+        MongoCollection<Document> daily = seedClient.getDatabase("shop")
+                .getCollection("daily_totals");
+        // Each document keyed by date, plus a real field in all of them
+        List<Document> documents = new ArrayList<>();
+        for (int d = 0; d < 3; d++)
+        {
+            Document document = new Document("store", "s" + d);
+            for (int i = 0; i < FieldSampler.MAX_CHILDREN; i++)
+            {
+                document.append("2026-" + d + "-" + i, i);
+            }
+            documents.add(document);
+        }
+        daily.insertMany(documents);
+        try
+        {
+            MetadataNode fields = child(new MongoMetadataCrawler(clientCache).crawl("local", List.of("shop", "daily_totals")), FieldSampler.FIELDS);
+            List<MetadataNode> children = fields.children();
+            assertEquals(FieldSampler.MAX_CHILDREN + 1, children.size(), "the most common keys, then one node for the rest");
+            assertEquals(List.of("_id", "store"), children.subList(0, 2)
+                    .stream()
+                    .map(MetadataNode::name)
+                    .toList(), "the fields in every document come first");
+            MetadataNode rest = children.get(children.size() - 1);
+            assertEquals(FieldSampler.KIND_DYNAMIC_KEYS, rest.kind());
+            assertEquals(Map.of("keyCount", 3 * FieldSampler.MAX_CHILDREN + 2 - FieldSampler.MAX_CHILDREN, "types", List.of("int")), rest.attributes());
+            assertEquals(FieldSampler.MAX_CHILDREN, FieldSampler.flatten(fields)
+                    .size(), "completion gets no column for the counted keys");
+        }
+        finally
+        {
+            daily.drop();
+        }
+    }
+
+    @Test
+    void crawlerKeepsTheLevelWhenTheSampleFails() throws Exception
+    {
+        // Fails on every document it reads
+        seedClient.getDatabase("shop")
+                .createView("broken", "orders", List.of(Document.parse("{ \"$project\": { \"x\": { \"$divide\": [ 1, 0 ] } } }")));
+        try
+        {
+            MetadataNode fields = child(new MongoMetadataCrawler(clientCache).crawl("local", List.of("shop", "broken")), FieldSampler.FIELDS);
+            assertEquals(List.of(), fields.children());
+            assertTrue(fields.attributes()
+                    .get("error") instanceof String, "why, for the explorer: " + fields.attributes());
+        }
+        finally
+        {
+            seedClient.getDatabase("shop")
+                    .getCollection("broken")
+                    .drop();
+        }
+    }
+
+    @Test
+    void queriesTellTheMetadataCacheWhichCollectionsTheyUse()
+    {
+        List<List<Object>> usage = new ArrayList<>();
+        // The stored root: what the cache knows to be collections
+        MetadataSnapshot root = new MetadataSnapshot(List.of(new MetadataNode("shop", MongoMetadataCrawler.KIND_DATABASE, Map.of(), List.of(collectionNode("orders")), false),
+                new MetadataNode("other", MongoMetadataCrawler.KIND_DATABASE, Map.of(), List.of(collectionNode("things")), false)), 1, Instant.now(), null);
+        MetadataCache metadata = (MetadataCache) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { MetadataCache.class }, (_, method, args) ->
+        {
+            if ("recordUsage".equals(method.getName()))
+            {
+                usage.add(List.of(args[0], args[1]));
+                return null;
+            }
+            if ("snapshot".equals(method.getName())
+                    && ((List<?>) args[1]).isEmpty())
+            {
+                return Optional.of(root);
+            }
+            throw new UnsupportedOperationException(method.getName());
+        });
+        provider = new MongoQueryEngineProvider(clientCache, fileConnections, LargeValueStore.inlineOnly(), metadata, logger);
+
+        RecordingPublisher publisher = execute("{ \"find\": \"orders\" }\n{ \"count\": \"things\", \"$db\": \"other\" }\n{ \"explain\": { \"find\": \"orders\" } }\n{ \"dbStats\": 1 }\n{ \"find\": \"ordrs\" }",
+                local());
+
+        assertEquals(List.of("completed"), publisher.terminalEvents);
+        assertEquals(List.of(List.of("local", List.of("shop", "orders")), List.of("local", List.of("other", "things")), List.of("local", List.of("shop", "orders"))), usage,
+                "the collection each command names, also inside an explain; none for a database-wide command, nor for a name that isn't a known collection");
+    }
+
+    private static MetadataNode collectionNode(String name)
+    {
+        return new MetadataNode(name, MongoMetadataCrawler.KIND_COLLECTION, Map.of("type", "collection"), List.of(), true);
+    }
+
+    private static MetadataNode child(List<MetadataNode> nodes, String name)
+    {
+        return nodes.stream()
+                .filter(node -> node.name()
+                        .equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No " + name + " in " + nodes.stream()
+                        .map(MetadataNode::name)
+                        .toList()));
     }
 
     @Test

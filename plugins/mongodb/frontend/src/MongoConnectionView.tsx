@@ -3,47 +3,16 @@ import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { FileEntity } from "@queryeer/api/files/FileEntity";
 import { readSelectedDatabase, resolveConnection, type SelectedDatabase } from "./binding.js";
 import { connectionLabel, parseConnections, type MongoConnection } from "./connections.js";
-import { ACTION_DATABASES, CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, ENGINE_ID } from "./constants.js";
+import { CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, ENGINE_ID } from "./constants.js";
 import { MongoExplorer } from "./MongoExplorer.js";
+import { databasesOf, refreshDatabases, subscribeMetadata } from "./mongoMetadata.js";
 
-type DatabaseList = { status: "loading" } | { status: "loaded"; names: string[] } | { status: "error"; message: string };
-
-/** Database names per connection, shared by every open MongoDB file so switching tabs does not refetch. */
-const databaseCache = new Map<string, DatabaseList>();
-const cacheListeners = new Set<() => void>();
-
-function setCached(connectionId: string, list: DatabaseList): void {
-  databaseCache.set(connectionId, list);
-  cacheListeners.forEach((listener) => listener());
-}
-
-/** Forgets cached database lists, e.g. after connection settings changed. */
-export function clearDatabaseCache(): void {
-  databaseCache.clear();
-  cacheListeners.forEach((listener) => listener());
-}
-
-async function loadDatabases(context: PluginContext, fileId: string, connectionId: string, interactive: boolean): Promise<void> {
-  setCached(connectionId, { status: "loading" });
-  try {
-    const names = await context.queryEngines.invoke<unknown>(
-      { engineId: ENGINE_ID, fileId, action: ACTION_DATABASES, payload: { connectionId } },
-      // Silent on automatic loads so switching tabs never pops a vault prompt; the refresh button is interactive
-      { silent: !interactive }
-    );
-    setCached(connectionId, { status: "loaded", names: Array.isArray(names) ? names.filter((n): n is string => typeof n === "string").sort() : [] });
-  } catch (error) {
-    setCached(connectionId, { status: "error", message: error instanceof Error ? error.message : String(error) });
-  }
-}
-
-/** Re-renders on settings, file and database-cache changes, and returns the current connection state for a file. */
+/** Re-renders on settings, file and metadata changes, and returns the current connection state for a file. */
 function useMongoFileState(context: PluginContext, file: FileEntity | undefined): {
   current: FileEntity | undefined;
   connections: MongoConnection[];
   connection: MongoConnection | undefined;
   selectedDatabase: string;
-  databases: DatabaseList | undefined;
   rerender: () => void;
 } {
   const [, setVersion] = useState(0);
@@ -52,11 +21,11 @@ function useMongoFileState(context: PluginContext, file: FileEntity | undefined)
   useEffect(() => {
     const settingsSubscription = context.settings.subscribe(rerender);
     const filesSubscription = context.files.subscribe(rerender);
-    cacheListeners.add(rerender);
+    const unsubscribeMetadata = subscribeMetadata(rerender);
     return () => {
       settingsSubscription.dispose();
       filesSubscription.dispose();
-      cacheListeners.delete(rerender);
+      unsubscribeMetadata();
     };
   }, [context, rerender]);
 
@@ -65,8 +34,7 @@ function useMongoFileState(context: PluginContext, file: FileEntity | undefined)
   const connection = resolveConnection(current, connections);
   const selected = current ? readSelectedDatabase(context.files.getEditorState(current.fileId, DATABASE_STATE_KEY)) : undefined;
   const selectedDatabase = selected && connection && selected.connectionId === connection.connectionId ? selected.database : "";
-  const databases = connection ? databaseCache.get(connection.connectionId) : undefined;
-  return { current, connections, connection, selectedDatabase, databases, rerender };
+  return { current, connections, connection, selectedDatabase, rerender };
 }
 
 /**
@@ -74,14 +42,9 @@ function useMongoFileState(context: PluginContext, file: FileEntity | undefined)
  * Holds the file's connection and database pickers and the explorer tree. The query bar is in the query editor's header.
  */
 export function MongoConnectionView({ context, file }: { context: PluginContext; file: FileEntity | undefined }): JSX.Element {
-  const { current, connections, connection, selectedDatabase, databases, rerender } = useMongoFileState(context, file);
-
-  useEffect(() => {
-    if (current && connection && !databaseCache.has(connection.connectionId)) {
-      void loadDatabases(context, current.fileId, connection.connectionId, false);
-    }
-    // `databases` too: the cache is cleared when connection details change, and the list must load again then
-  }, [context, current?.fileId, connection?.connectionId, databases === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { current, connections, connection, selectedDatabase, rerender } = useMongoFileState(context, file);
+  // From the metadata cache, crawled the first time a connection is shown
+  const databases = current && connection ? databasesOf(context, connection.connectionId) : undefined;
 
   if (!current) {
     return <div className="qmongo-view qmongo-muted">Open a MongoDB query file.</div>;
@@ -113,7 +76,7 @@ export function MongoConnectionView({ context, file }: { context: PluginContext;
     rerender();
   };
 
-  const databaseOptions = databases?.status === "loaded" ? [...databases.names] : [];
+  const databaseOptions = databases?.status === "loaded" ? [...databases.items] : [];
   if (selectedDatabase && !databaseOptions.includes(selectedDatabase)) {
     databaseOptions.unshift(selectedDatabase);
   }
@@ -143,7 +106,7 @@ export function MongoConnectionView({ context, file }: { context: PluginContext;
               className="qmongo-button"
               title="Refresh databases"
               disabled={databases?.status === "loading"}
-              onClick={() => void loadDatabases(context, current.fileId, connection.connectionId, true)}
+              onClick={() => refreshDatabases(context, connection.connectionId)}
             >
               {databases?.status === "loading" ? "…" : "↻"}
             </button>
@@ -152,7 +115,7 @@ export function MongoConnectionView({ context, file }: { context: PluginContext;
 
           <div className="qmongo-label qmongo-tree-heading">Explorer</div>
           {databases?.status === "loaded" ? (
-            <MongoExplorer context={context} connectionId={connection.connectionId} databases={databases.names} />
+            <MongoExplorer context={context} connectionId={connection.connectionId} databases={databases.items} />
           ) : databases?.status === "error" ? null : (
             <div className="qmongo-muted">Loading databases…</div>
           )}

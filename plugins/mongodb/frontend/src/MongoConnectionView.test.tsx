@@ -5,26 +5,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileEntity } from "@queryeer/api/files/FileEntity";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import { connectionFingerprint } from "./connections.js";
-import { ACTION_DATABASES, CONNECTIONS_SETTING_ID } from "./constants.js";
-import { clearDatabaseCache, MongoConnectionView } from "./MongoConnectionView.js";
-import { clearExplorerCache } from "./MongoExplorer.js";
+import { CONNECTIONS_SETTING_ID } from "./constants.js";
+import { fakeBackendInvoke } from "./fakeMetadata.js";
+import { MongoConnectionView } from "./MongoConnectionView.js";
+import { clearMetadata } from "./mongoMetadata.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const file = { fileId: "f1", engineBinding: { engineId: "mongodb", connectionId: "c1" } } as unknown as FileEntity;
-const invoke = vi.fn(async ({ action }: { action: string }) => (action === ACTION_DATABASES ? ["shop"] : []));
+const invoke = vi.fn(fakeBackendInvoke({ shop: { orders: {} } }));
 const context = {
   settings: { getValue: (id: string) => (id === CONNECTIONS_SETTING_ID ? [{ connectionId: "c1", hosts: "localhost" }] : undefined), subscribe: () => ({ dispose() {} }) },
   files: { getFile: () => file, getEditorState: () => undefined, subscribe: () => ({ dispose() {} }) },
-  queryEngines: { invoke }
+  backend: { invoke },
+  queryEngines: { invoke: async () => ({}) }
 } as unknown as PluginContext;
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  clearDatabaseCache();
-  clearExplorerCache();
+  clearMetadata();
   invoke.mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -39,10 +40,11 @@ afterEach(() => {
 const settle = () => act(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-const databaseLoads = () => invoke.mock.calls.filter(([request]) => request.action === ACTION_DATABASES).length;
+// Reads of the root: databases and their collections, crawled on the first read
+const databaseLoads = () => invoke.mock.calls.filter(([action, payload]) => action === "metadata.snapshot" && (payload as { path: string[] }).path.length === 0).length;
 
 describe("MongoConnectionView", () => {
-  it("loads the databases again after the cache is cleared, e.g. when connection details change", async () => {
+  it("reads the databases again after what was read is cleared, e.g. when connection details change", async () => {
     await act(async () => {
       root.render(<MongoConnectionView context={context} file={file} />);
     });
@@ -51,7 +53,7 @@ describe("MongoConnectionView", () => {
     expect(container.textContent).not.toContain("Loading databases");
 
     await act(async () => {
-      clearDatabaseCache();
+      clearMetadata();
     });
     await settle();
     expect(databaseLoads()).toBe(2);

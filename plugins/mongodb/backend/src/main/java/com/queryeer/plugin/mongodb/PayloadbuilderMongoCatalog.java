@@ -9,13 +9,13 @@ import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogProv
  * {@link MongoBackendPlugin} through {@link DependencyExtension#whenDependencyActive}, so it loads only when {@code queryengine.payloadbuilder} is in use: it and
  * {@link PayloadbuilderMongoCatalogProvider} are the only classes that refer to payloadbuilder types.
  */
-final class PayloadbuilderMongoCatalog implements DependencyExtension<MongoClientCache>
+final class PayloadbuilderMongoCatalog implements DependencyExtension<MongoServices>
 {
     @Override
-    public void activate(BackendPluginContext context, MongoClientCache clients)
+    public void activate(BackendPluginContext context, MongoServices services)
     {
         context.services()
                 .require(PayloadbuilderCatalogProviderRegistry.class)
-                .registerContributor(new PayloadbuilderMongoCatalogProvider(clients));
+                .registerContributor(new PayloadbuilderMongoCatalogProvider(services.clients(), services.metadata()));
     }
 }

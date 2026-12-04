@@ -3,33 +3,39 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
-import { ACTION_COLLECTIONS, ACTION_FIELDS, ACTION_INDEXES } from "./constants.js";
-import { clearExplorerCache, MongoExplorer } from "./MongoExplorer.js";
+import { ACTION_COLLECTION_COUNTS } from "./constants.js";
+import { fakeBackendInvoke } from "./fakeMetadata.js";
+import { MongoExplorer } from "./MongoExplorer.js";
+import { clearMetadata } from "./mongoMetadata.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const responses: Record<string, unknown> = {
-  [ACTION_COLLECTIONS]: [
-    { name: "orders", type: "collection", count: 3, validator: "{\"$jsonSchema\": {}}", validationLevel: "strict", validationAction: "warn" },
-    { name: "system.profile", type: "collection", count: 10 }
-  ],
-  [ACTION_FIELDS]: [
-    { name: "_id", types: ["objectId"], count: 3, sampled: 3 },
-    { name: "payload", types: ["object"], count: 3, sampled: 3 },
-    { name: "payload.orderId", types: ["int"], count: 2, sampled: 3, parent: "payload" }
-  ],
-  [ACTION_INDEXES]: [{ name: "_id_", key: "{\"_id\": 1}", unique: false }]
-};
-
 const context = {
-  queryEngines: { invoke: async ({ action }: { action: string }) => responses[action] }
+  backend: {
+    invoke: fakeBackendInvoke({
+      shop: {
+        orders: {
+          attributes: { validator: "{\"$jsonSchema\": {}}", validationLevel: "strict", validationAction: "warn" },
+          fields: [
+            { name: "_id", types: ["objectId"] },
+            { name: "payload", types: ["object"], children: [{ name: "orderId", types: ["int"], presence: 67 }] },
+            { name: "scores", types: ["object"], dynamicKeys: { keyCount: 250, types: ["int"] } }
+          ],
+          indexes: [{ name: "_id_", key: "{\"_id\": 1}" }]
+        },
+        "system.profile": {}
+      }
+    })
+  },
+  // Counts are read live, not from the cache
+  queryEngines: { invoke: async ({ action }: { action: string }) => (action === ACTION_COLLECTION_COUNTS ? { orders: 3, "system.profile": 10 } : undefined) }
 } as unknown as PluginContext;
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  clearExplorerCache();
+  clearMetadata();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -73,7 +79,12 @@ describe("MongoExplorer", () => {
     await click("Expand payload");
     const child = Array.from(container.querySelectorAll(".qmongo-tree-label")).find((label) => label.textContent === "orderId");
     expect(child).toBeDefined();
-    expect(child!.closest(".qmongo-tree-row")!.getAttribute("title")).toContain("payload.orderId: int");
+    expect(child!.closest(".qmongo-tree-row")!.getAttribute("title")).toContain("payload.orderId: int (in 67% of 3 sampled documents)");
+    expect(container.querySelector('.qmongo-tree-count[title="3 documents (estimate)"]'), "the live count").not.toBeNull();
+
+    // Keys that look like data are only counted
+    await click("Expand scores");
+    expect(container.textContent).toContain("250 keys");
   });
 
   it("offers Stats on a database, and Slowest queries when system.profile exists", async () => {

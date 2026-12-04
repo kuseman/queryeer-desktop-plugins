@@ -20,8 +20,8 @@ import {
   SETTINGS_MODULE_ID
 } from "./constants.js";
 import { MongoIcon } from "./MongoIcon.js";
-import { clearDatabaseCache, MongoConnectionView, MongoStatusLabel } from "./MongoConnectionView.js";
-import { clearExplorerCache } from "./MongoExplorer.js";
+import { MongoConnectionView, MongoStatusLabel } from "./MongoConnectionView.js";
+import { clearMetadata, onMetadataChanged } from "./mongoMetadata.js";
 import { registerGridActions } from "./gridActions.js";
 import { MongoQueryBar } from "./MongoQueryBar.js";
 import { MONGO_LANGUAGE_ID, mongoLanguage } from "./mongoLanguage.js";
@@ -137,18 +137,20 @@ function registerSettings(context: PluginContext): void {
     ]
   });
 
-  // Cached database lists may be stale once connection details change (not for a new title or color)
+  // What the views read may be stale once connection details change (not for a new title or color). The metadata cache
+  // starts the connection over by itself (its fingerprint), and tells onChanged below.
   let lastConnections = connectionFingerprint(context.settings.getValue(CONNECTIONS_SETTING_ID));
   disposables.push(
     context.settings.subscribe(() => {
       const next = connectionFingerprint(context.settings.getValue(CONNECTIONS_SETTING_ID));
       if (next !== lastConnections) {
         lastConnections = next;
-        clearDatabaseCache();
-        clearExplorerCache();
+        clearMetadata();
       }
     })
   );
+  // A background crawl changed databases, collections or fields: the views and completion read them again
+  disposables.push(context.metadataCache.onChanged((event) => onMetadataChanged(context, event)));
 }
 
 function registerEngine(context: PluginContext): void {

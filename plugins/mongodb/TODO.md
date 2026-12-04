@@ -179,6 +179,28 @@ The plugin serves payloadbuilder's `mongodb` catalog from its own connections, r
 - [x] Core 0.22: `whenDependencyActive` catches and logs failures itself; the plugin's own try/catch is gone
 - [ ] A later core release (after the GitHub plugin source) removes the built-in Mongo catalog and its connection settings; its release notes point to this plugin
 
+## 11. Metadata cache pilot (needs Queryeer 0.26)
+
+The first plugin on Queryeer's metadata cache (#243, spec phase 2 in Queryeer's `documentation/METADATA_CACHE_SPEC.md`), built against the 0.26 snapshots before 0.26 is released, so the API is proven by a real user while it can still change. How it works: the README's [Metadata cache](README.md#metadata-cache).
+
+- [x] Backend: `MongoMetadataCrawler` (root: databases with their collections; `[database, collection]`: sampled fields and indexes), registered in `activate` and handed to the payloadbuilder catalog (2026-12-03)
+- [x] Data-keyed embedded documents (over 200 keys) collapse to one `dynamicKeys` node; document counts are read live (`mongodb.collectionCounts`), not cached
+- [x] Removed `mongodb.databases`, `mongodb.collections`, `mongodb.indexes` and `mongodb.fields`; `mongodb.values`, `mongodb.documents`, `mongodb.validate`, `mongodb.ping` and `mongodb.testConnection` stay live
+- [x] Running a query records usage of the collections it names; payloadbuilder completion reads fields from the cache, and samples quickly only while it has none
+- [x] Frontend: explorer, query bar, `.mongo` completion and grid actions read `metadata.*` (`mongoMetadata.ts`) and read again on `context.metadataCache.onChanged`
+- [x] `plugin.json`: `backend.apiVersion` and `frontend.apiVersion` `>=0.26.0 <1.0.0`; the payloadbuilder dependency too
+- [x] Try it in Queryeer's dev app on `feature/api-0.26.0` (`QUERYEER_DEV_PLUGINS`): works as expected (2026-12-04)
+- [ ] Report what the pilot found about the API back to Queryeer before 0.26 is released
+- [x] Decided 2026-12-04: view pipelines and validators stay in the on-disk cache. They are definitions, not documents; they may hold literals (`$match: { email: … }`, `$jsonSchema` enums), but the file is as private as the connection settings next to it
+- [x] Decided 2026-12-04: top-level keys collapse too. Over 200 distinct top-level keys in the sample, the 200 most common are listed (the real fields are in most documents, so they stay) and the rest are counted in a `dynamicKeys` node; the sample's top-level groups are capped at 5,000 like the nested ones
+- [x] Decided 2026-12-04: opening a collection's Fields or Indexes in the explorer records usage (`metadata.usage`, at most every 10 minutes per collection), so a collection that is only browsed stays fresh
+- [x] Decided 2026-12-04, no change: large clusters keep one root crawl within the default 60 s. Listing collections is cheap per database; if a user hits the timeout, give the policy a longer `crawlTimeout` or make each database a level of its own
+- [x] Decided 2026-12-04, no change: after a connection's hosts change, core compares the fingerprint on its next tick (every 10 s), resets the cache and the views read again, so the old cluster shows for 10 s at most
+- [ ] At Queryeer 0.26.0's release, switch from the snapshots:
+  - `backend/pom.xml`: `queryeer.backend.version` 0.26.0-SNAPSHOT → 0.26.0
+  - `frontend/package.json`: `@queryeer/api` `file:` → `^0.26.0` from npm, then `npm install`
+- [ ] Release notes: needs Queryeer 0.26; the explorer and completion keep what they read across restarts; map-like embedded documents show their key count instead of their keys
+
 ## Out of scope for now
 
 - Write support (insert, update, delete, edit in grid). The plugin is read-only by design.

@@ -60,7 +60,7 @@ class ValidateActionTest
     @Test
     void needsNoConnection()
     {
-        MongoQueryEngineProvider provider = new MongoQueryEngineProvider(new MongoClientCache(noConnections(), logger()), new FileConnections(), LargeValueStore.inlineOnly(), logger());
+        MongoQueryEngineProvider provider = new MongoQueryEngineProvider(new MongoClientCache(noConnections(), logger()), new FileConnections(), LargeValueStore.inlineOnly(), null, logger());
 
         assertEquals(List.of(), provider.invoke("file-1", MongoQueryEngineProvider.ACTION_VALIDATE, Map.of("text", "db.orders.find()")));
         assertEquals(1, ((List<?>) provider.invoke(null, MongoQueryEngineProvider.ACTION_VALIDATE, Map.of("text", "db.orders.find("))).size());
