@@ -1,6 +1,6 @@
 # Spec: Live time series and dashboards in core (`core.timeseries`)
 
-Status: proposal, 2026-11-16; target Queryeer 0.26 (2026-11-30), with the MongoDB overview (§8) built against the 0.26 snapshot before 0.26 is released. Not started. Summarised as F25 in [`API-GAPS.md`](../API-GAPS.md). The open questions (§9) were decided on 2026-11-30.
+Status: built in core for Queryeer 0.26 (#244, 2026-12-05). **Moved:** the current design is Queryeer's [`documentation/TIMESERIES_SPEC.md`](https://github.com/kuseman/queryeer-desktop/blob/feature/api-0.26.0/documentation/TIMESERIES_SPEC.md), and the plugin guide's §7.17 shows the API. This file is the original proposal, kept for its reasoning; where they differ, core's spec wins (e.g. dashboards open by kind and params, not with a definition and an `id`). Summarised as F25 in [`API-GAPS.md`](../API-GAPS.md).
 
 Written in this repository because the plugins here are its first users. Once core accepts it, it moves to the Queryeer Desktop repository and this file links there.
 

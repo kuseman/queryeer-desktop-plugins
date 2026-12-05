@@ -10,9 +10,9 @@ Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect
 - **0.21–0.23:** additive gaps as plugins hit them, e.g. F5's language features (0.22), B5 (0.22) and F29 (0.23).
 - **0.24.0** (2026-11-28) moved the dialects and catalogs out of core and published the engine API packages `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, the first step of F28.
 - **0.25.0** closes F21, F22, F23 and F24.
-- **0.26.0** closes B6, B7 and F30, found by the MongoDB pilot of the metadata cache (queryeer-desktop #243).
+- **0.26.0** closes B6, B7 and F30, found by the MongoDB pilot of the metadata cache (queryeer-desktop #243), and F25 (`core.timeseries`, #244).
 
-Open: F4, F5 (JSON schemas), F8, F25 and B2 (both need design), F28 (planned next), B8, B9, B10, D3, D4.
+Open: F4, F5 (JSON schemas), F8, B2 (needs design), F28 (planned next), B8, B9, B10, D3, D4.
 
 Priority:
 - **P1**: a real plugin needs it or has to duplicate meaningful code.
@@ -48,7 +48,7 @@ Priority:
 | F22 Warning on a successful query stays behind the grid | P2 | ✅ Fixed in core for 0.25: a query that completes without rows and with a warning or error message shows the Text output, unless the user picked an output during the run. Nothing to change in the plugin |
 | F23 Plugins cannot store a secret | P3 | ✅ Fixed in core for 0.25: `settings.storeSecret(plaintext)` (in `settings`, next to `copySecrets`, not a new `security` namespace), `DEVELOPMENT-PLUGIN.md` §7.7. MongoDB's "Fill from connection string" keeps the password with it (#18) |
 | F24 `@outline-pattern` only works for core's own text types | P2 | ✅ Fixed in core for 0.25: both parts, for every type with content category `"text"`, also those registered later, and `hasProvider` counts supplementary providers. Found while testing it: a pattern couldn't contain `\/`, so `//`-comment patterns never matched, and a pattern that can match nothing froze the outline; both fixed. `.mongo` files get sections with no plugin change |
-| F25 No charts or live dashboards | P2 | Open (needs design): proposal in [`specs/core-timeseries.md`](specs/core-timeseries.md) |
+| F25 No charts or live dashboards | P2 | ✅ Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`, #244): `core.timeseries`, `context.timeseries.registerDashboard`/`openDashboard`, `components.TimeSeriesChart`, `invoke`'s `signal`. MongoDB's server overview uses it |
 | F26 No public API for a JDBC dialect's frontend | P1 | Items 1–4 fixed in core (`feat/plugin-api-0.20`): forms from the backend dialect's fields, `context.jdbcDialects`, and the template registries `context.jdbcTreeActions`, `context.symbolActions`, `context.whenExpressions` (4 in `9903535`). Item 5 (plan toggle) fixed in the working tree with no new API. Item 6 moved to F28 (Phase 0.4), decided 2026-11-18. |
 | F27 External JDBC drivers cannot be managed | P1 | ✅ Fixed in core (`bc6f890`): any registered driver, after the user approves its first install. Checked by hand on 2026-11-17 with the MySQL plugin: installed from a zip, driver approved and downloaded from the UI, queries against MariaDB 11.8, no jar copied by hand |
 | F28 Engine-specific API lives in `@queryeer/api` | P1 | Partly: 0.24 publishes `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, versioned with `@queryeer/api`. The plugins here still import the engine types from `@queryeer/api` (on `^0.23.0`, MySQL on `^0.20.0`) and move to the engine packages with their next release. The packages only re-export the types, which still live in `@queryeer/api`, and the registries are still `PluginContext` members. Left: the plugin-to-plugin service API, then the definitions move into the packages and the members are deprecated. Until then, no new engine-specific members on `PluginContext` |
@@ -312,6 +312,7 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 
   Full proposal, including the lifecycle, rendering and the MongoDB overview as first user: [`specs/core-timeseries.md`](specs/core-timeseries.md).
 - **Plugin side meanwhile:** nothing. MongoDB waits for core rather than drawing its own charts.
+- **Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`, #244):** as proposed, with the open questions decided on 2026-11-30: a plugin registers a factory per dashboard kind (`context.timeseries.registerDashboard(kind, factory)`) and opens dashboards with params (`openDashboard(kind, params)`), so a tab restored after a restart can make its dashboard again, stopped until Start. uPlot draws the charts. `context.backend.invoke` takes a `signal`. The design moved to Queryeer's `documentation/TIMESERIES_SPEC.md`; the plugin guide has it in §7.17. MongoDB's server overview is the first user.
 
 ### F26 (P1): No public API for a JDBC dialect's frontend
 - **Need:** an external JDBC dialect (MySQL and MariaDB here) needs a connection form, its connections in the JDBC sidebar, and its files bound to the JDBC engine, like the built-in dialects.

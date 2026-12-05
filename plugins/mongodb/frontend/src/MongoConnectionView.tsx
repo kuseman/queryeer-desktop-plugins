@@ -6,6 +6,7 @@ import { connectionLabel, parseConnections, type MongoConnection } from "./conne
 import { CONNECTIONS_SETTING_ID, DATABASE_STATE_KEY, ENGINE_ID } from "./constants.js";
 import { MongoExplorer } from "./MongoExplorer.js";
 import { databasesOf, refreshDatabases, subscribeMetadata } from "./mongoMetadata.js";
+import { openOverview } from "./overviewDashboard.js";
 
 /** Re-renders on settings, file and metadata changes, and returns the current connection state for a file. */
 function useMongoFileState(context: PluginContext, file: FileEntity | undefined): {
@@ -84,12 +85,28 @@ export function MongoConnectionView({ context, file }: { context: PluginContext;
   return (
     <div className="qmongo-view">
       <label className="qmongo-label" htmlFor="qmongo-view-connection">Connection</label>
-      <select id="qmongo-view-connection" className="qmongo-input" value={connection?.connectionId ?? ""} onChange={(e) => onConnectionChange(e.target.value)}>
-        {!connection && <option value="">Select connection…</option>}
-        {enabled.map((c) => (
-          <option key={c.connectionId} value={c.connectionId}>{connectionLabel(c)}</option>
-        ))}
-      </select>
+      <div className="qmongo-row">
+        <select id="qmongo-view-connection" className="qmongo-input" value={connection?.connectionId ?? ""} onChange={(e) => onConnectionChange(e.target.value)}>
+          {!connection && <option value="">Select connection…</option>}
+          {enabled.map((c) => (
+            <option key={c.connectionId} value={c.connectionId}>{connectionLabel(c)}</option>
+          ))}
+        </select>
+        {connection && (
+          <button
+            type="button"
+            className="qmongo-button"
+            title="Server overview: live operations, latency, connections, cache, queues and replication lag"
+            onClick={() => {
+              openOverview(context, connection.connectionId).catch((error: unknown) =>
+                context.notifications.notify({ title: "MongoDB", message: `Could not open the overview: ${error instanceof Error ? error.message : String(error)}`, severity: "error" })
+              );
+            }}
+          >
+            Overview
+          </button>
+        )}
+      </div>
 
       {connection && (
         <>

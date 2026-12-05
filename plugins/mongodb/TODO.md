@@ -150,13 +150,15 @@ Core's two-step pattern (`create-release.yml` + `release.yml`), per plugin and w
 - [ ] Each release: build with `clean`. `copy-dependencies` doesn't empty `target/lib`, so a dependency upgrade otherwise leaves the old jar next to the new one (seen with payloadbuilder 1.15 → 1.16). CI builds from a fresh checkout and isn't affected.
 - [ ] Later: update `catalog/index.json` from the release workflow, once Queryeer reads a catalog (see the root README's Repository and Releases)
 
-## 9. Live cluster overview (blocked on core)
+## 9. Live server overview (needs Queryeer 0.26)
 
-A dashboard tab opened from a connection in the explorer: operations per second, latencies, connections, network, WiredTiger cache, queues, replication lag and the slowest current operations, polled every few seconds. Panels and metrics are in [`specs/core-timeseries.md`](../../specs/core-timeseries.md) §8.
+A dashboard tab opened with "Overview" next to the connection picker: operations per second, latencies, connections, network, WiredTiger cache, queues, replication lag and the slowest current operations, polled every 5 seconds by Queryeer's `core.timeseries` (#244, Queryeer's `documentation/TIMESERIES_SPEC.md`).
 
-- [ ] Blocked on core: API-GAPS.md F25 (charts and live dashboards). No plugin-drawn charts meanwhile.
-- [ ] Once core has it: a backend `serverStatusSample` invoke action (`serverStatus`, `replSetGetStatus` on a replica set, `currentOp` for the table), and an explorer "Overview" action that opens the dashboard
-- [ ] Maybe before then: a one-off "Server status" in the explorer that runs `serverStatus` into the grid
+- [x] Core: `core.timeseries` on `feature/api-0.26.0` (API-GAPS F25), built against the 0.26 snapshots (2026-12-05)
+- [x] Backend actions `overview.info` (replica set, mongos, WiredTiger, version) and `overview.sample` (`serverStatus`, `replSetGetStatus` on a replica set, `currentOp` for the table), registered with `context.actions()`; tested on 7.0, 8.0 and 8.3
+- [x] Frontend: `overviewDashboard.ts` registers the `overview` kind; the cache panel only with WiredTiger, the lag panel only on a replica set
+- [ ] Try it in Queryeer's dev app, on a standalone server and a replica set
+- [ ] Later: every member of a replica set, labelled by host (one client per member); a one-off "Server status" into the grid
 
 ## 10. PayloadBuilder catalog (0.3.0, needs Queryeer 0.23)
 
