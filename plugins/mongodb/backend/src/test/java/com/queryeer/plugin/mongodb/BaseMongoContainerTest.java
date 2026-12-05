@@ -813,6 +813,32 @@ abstract class BaseMongoContainerTest
     }
 
     @Test
+    void overviewSamplesTheServersTotalsWithItsClock()
+    {
+        Map<String, Object> info = MongoOverview.info(seedClient);
+        assertEquals(false, info.get("replicaSet"), "a standalone server");
+        assertEquals(false, info.get("mongos"));
+        assertEquals(true, info.get("wiredTiger"));
+
+        long before = System.currentTimeMillis();
+        Map<String, Object> sample = MongoOverview.sample(seedClient);
+        long time = ((Number) sample.get("time")).longValue();
+        assertTrue(Math.abs(time - before) < 60_000, "the server's clock: " + time);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> values = (Map<String, Object>) sample.get("values");
+        assertTrue(values.get("ops.query") instanceof Double);
+        assertTrue((Double) values.get("connections.current") >= 1d);
+        assertTrue((Double) values.get("cache.max") > 0d);
+        assertEquals(List.of("numerator", "denominator"), List.copyOf(((Map<?, ?>) values.get("latency.reads")).keySet()));
+        assertFalse(values.containsKey("repl.lag"), "no lag outside a replica set");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> slowest = (Map<String, Object>) ((Map<String, Object>) sample.get("tables")).get(MongoOverview.TABLE_SLOWEST);
+        assertEquals(List.of("op", "ns", "seconds", "plan", "client"), slowest.get("columns"));
+    }
+
+    @Test
     void crawlerKeepsTheLevelWhenTheSampleFails() throws Exception
     {
         // Fails on every document it reads

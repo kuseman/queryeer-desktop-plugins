@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
+import com.mongodb.client.MongoClient;
 import com.queryeer.backend.api.BackendPlugin;
 import com.queryeer.backend.api.BackendPluginContext;
 import com.queryeer.backend.api.DependencyExtension;
@@ -47,6 +49,11 @@ public final class MongoBackendPlugin implements BackendPlugin
                 .register(fileConnections);
         context.queryEngines()
                 .register(provider);
+        // The server overview dashboard (Queryeer 0.26 core.timeseries), sampled by the frontend
+        context.actions()
+                .register(MongoOverview.ACTION_INFO, payload -> MongoOverview.info(client(payload)));
+        context.actions()
+                .register(MongoOverview.ACTION_SAMPLE, payload -> MongoOverview.sample(client(payload)));
         // A failing catalog extension is logged, and the MongoDB engine works without it
         DependencyExtension.whenDependencyActive(context, PAYLOADBUILDER_PLUGIN_ID, PAYLOADBUILDER_CATALOG_EXTENSION, new MongoServices(clients, metadata));
         String changelog = changelog();
@@ -57,6 +64,20 @@ public final class MongoBackendPlugin implements BackendPlugin
         }
         context.logger()
                 .info("MongoDB plugin " + descriptor.version() + " activated");
+    }
+
+    /** The client of the payload's {@code connectionId}. */
+    private MongoClient client(Object payload)
+    {
+        Object connectionId = payload instanceof Map<?, ?> map ? map.get("connectionId")
+                : null;
+        if (!(connectionId instanceof String id)
+                || id.isBlank())
+        {
+            throw new IllegalArgumentException("A connectionId is required");
+        }
+        return clients.get(id)
+                .client();
     }
 
     /** The plugin's CHANGELOG.md, generated from git history by the build (pom.xml), or null when it is missing. */

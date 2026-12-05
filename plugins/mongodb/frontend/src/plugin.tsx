@@ -30,6 +30,7 @@ import { createMongoEditorData } from "./mongoEditorData.js";
 import { createMongoEditorFeatures } from "./mongoEditorFeatures.js";
 import { PlanActions } from "./planActions.js";
 import { PAYLOADBUILDER_PLUGIN_ID, registerPayloadbuilderCatalog } from "./payloadbuilderCatalog.js";
+import { registerOverviewDashboard } from "./overviewDashboard.js";
 import styles from "./styles.css";
 
 const STYLE_ELEMENT_ID = "com-queryeer-mongodb-styles";
@@ -49,6 +50,7 @@ export const mongoPlugin: ExternalPlugin = {
     registerFileType(context);
     registerSettings(context);
     registerEngine(context);
+    disposables.push(registerOverviewDashboard(context));
     const catalog = registerPayloadbuilderCatalog(context);
     if (catalog) {
       disposables.push(catalog);
