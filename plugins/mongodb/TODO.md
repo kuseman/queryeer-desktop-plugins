@@ -198,7 +198,7 @@ The first plugin on Queryeer's metadata cache (#243, spec phase 2 in Queryeer's 
 - [x] Decided 2026-12-04: opening a collection's Fields or Indexes in the explorer records usage (`metadata.usage`, at most every 10 minutes per collection), so a collection that is only browsed stays fresh
 - [x] Decided 2026-12-04, no change: large clusters keep one root crawl within the default 60 s. Listing collections is cheap per database; if a user hits the timeout, give the policy a longer `crawlTimeout` or make each database a level of its own
 - [x] Decided 2026-12-04, no change: after a connection's hosts change, core compares the fingerprint on its next tick (every 10 s), resets the cache and the views read again, so the old cluster shows for 10 s at most
-- [ ] At Queryeer 0.26.0's release, switch from the snapshots:
+- [x] At Queryeer 0.26.0's release (2026-12-05), switch from the snapshots:
   - `backend/pom.xml`: `queryeer.backend.version` 0.26.0-SNAPSHOT → 0.26.0
   - `frontend/package.json`: `@queryeer/api` `file:` → `^0.26.0` from npm, then `npm install`
 - [ ] Release notes: needs Queryeer 0.26; the explorer and completion keep what they read across restarts; map-like embedded documents show their key count instead of their keys

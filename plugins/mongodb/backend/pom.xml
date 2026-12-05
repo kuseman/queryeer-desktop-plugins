@@ -19,7 +19,7 @@
     <properties>
         <mongodb.driver.version>5.9.1</mongodb.driver.version>
         <!-- The Queryeer host APIs it builds against: the metadata cache needs 0.26. A snapshot until Queryeer 0.26.0 is released (TODO.md) -->
-        <queryeer.backend.version>0.26.0-SNAPSHOT</queryeer.backend.version>
+        <queryeer.backend.version>0.26.0</queryeer.backend.version>
         <!-- The payloadbuilder mongodb catalog it bundles -->
         <payloadbuilder.version>1.17.0</payloadbuilder.version>
     </properties>
