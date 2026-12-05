@@ -57,6 +57,7 @@ export function snapshotOf(connectionId: string, path: string[], nodes: Metadata
       connectionId,
       path,
       state: "fresh",
+      lastCrawl: "succeeded",
       lastSuccessAt: "2026-12-03T08:00:00Z",
       lastAttemptAt: "2026-12-03T08:00:00Z",
       lastFailureAt: null,

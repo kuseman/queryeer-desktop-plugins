@@ -259,26 +259,12 @@ final class MongoMetadataCrawler implements MetadataCrawler
     }
 
     /**
-     * Records that a query or completion used {@code database.collection}, so the cache keeps its fields fresh. Only when the stored root lists it as a collection of the database: usage is stored,
-     * and a name that isn't one (a typo, a user name in {@code usersInfo}) would be crawled and fail for days.
+     * Records that a query or completion used {@code database.collection}, so the cache keeps its fields fresh. Core ignores a name the stored root doesn't list as a collection (a typo, a user name
+     * in {@code usersInfo}), so it is passed as it is.
      */
     static void recordUsage(MetadataCache metadata, String connectionId, String database, String collection)
     {
-        boolean known = metadata.snapshot(connectionId, List.of(), 2)
-                .flatMap(root -> root.nodes()
-                        .stream()
-                        .filter(node -> node.name()
-                                .equals(database))
-                        .findFirst())
-                .map(node -> node.children()
-                        .stream()
-                        .anyMatch(child -> child.name()
-                                .equals(collection)))
-                .orElse(false);
-        if (known)
-        {
-            metadata.recordUsage(connectionId, List.of(database, collection));
-        }
+        metadata.recordUsage(connectionId, List.of(database, collection));
     }
 
     private MongoConnectionSettings settings(String connectionId)

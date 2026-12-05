@@ -21,7 +21,7 @@ const withStatus = (snapshot: MetadataSnapshot, status: Partial<MetadataSnapshot
 
 /** What core answers for a level whose first crawl failed: no nodes, and the failure in the status. */
 const neverCrawled = (path: string[], state: MetadataSnapshot["status"]["state"], lastError: string): MetadataSnapshot => ({
-  ...withStatus(snapshotOf("c1", path, []), { state, consecutiveFailures: 1, lastError, lastSuccessAt: null }),
+  ...withStatus(snapshotOf("c1", path, []), { state, lastCrawl: "failed", consecutiveFailures: 1, lastError, lastSuccessAt: null }),
   crawledAt: null
 });
 
@@ -108,7 +108,7 @@ describe("mongoMetadata", () => {
     databasesOf(context, "c1");
     await settle();
     invoke.mockImplementation(async (action: string, payload: { path: string[] }) =>
-      action === "metadata.refresh" ? withStatus(snapshotOf("c1", payload.path, []), { state: "failed", consecutiveFailures: 1, lastError: "Timed out after 60 s" }) : fakeBackendInvoke(tree)(action, payload));
+      action === "metadata.refresh" ? withStatus(snapshotOf("c1", payload.path, []), { state: "failed", lastCrawl: "failed", consecutiveFailures: 1, lastError: "Timed out after 60 s" }) : fakeBackendInvoke(tree)(action, payload));
 
     refreshDatabases(context, "c1");
     expect(databasesOf(context, "c1"), "no Loading… while it runs").toEqual({ status: "loaded", items: ["shop"] });
@@ -180,7 +180,8 @@ describe("mongoMetadata", () => {
 
   it("tries again while Queryeer's backend is starting", async () => {
     vi.useFakeTimers();
-    invoke.mockRejectedValueOnce(new Error("Backend is not up and running yet. Please wait a moment and try again."));
+    // As Queryeer rejects: its own copy of BackendNotReadyError, so only the code is shared
+    invoke.mockRejectedValueOnce(Object.assign(new Error("Backend is not up and running yet."), { code: "BACKEND_NOT_READY" }));
     databasesOf(context, "c1");
     await vi.advanceTimersByTimeAsync(0);
     expect(databasesOf(context, "c1")).toEqual({ status: "loading" });

@@ -190,7 +190,7 @@ The first plugin on Queryeer's metadata cache (#243, spec phase 2 in Queryeer's 
 - [x] Frontend: explorer, query bar, `.mongo` completion and grid actions read `metadata.*` (`mongoMetadata.ts`) and read again on `context.metadataCache.onChanged`
 - [x] `plugin.json`: `backend.apiVersion` and `frontend.apiVersion` `>=0.26.0 <1.0.0`; the payloadbuilder dependency too
 - [x] Try it in Queryeer's dev app on `feature/api-0.26.0` (`QUERYEER_DEV_PLUGINS`): works as expected (2026-12-04)
-- [ ] Report what the pilot found about the API back to Queryeer before 0.26 is released
+- [x] Report what the pilot found about the API back to Queryeer before 0.26 is released: queryeer-desktop #243 comment (2026-12-05), `API-GAPS.md` B6–B10 and F30. B6, B7 and F30 are fixed in core for 0.26, and the plugin's workarounds for them are removed
 - [x] Decided 2026-12-04: view pipelines and validators stay in the on-disk cache. They are definitions, not documents; they may hold literals (`$match: { email: … }`, `$jsonSchema` enums), but the file is as private as the connection settings next to it
 - [x] Decided 2026-12-04: top-level keys collapse too. Over 200 distinct top-level keys in the sample, the 200 most common are listed (the real fields are in most documents, so they stay) and the rest are counted in a `dynamicKeys` node; the sample's top-level groups are capped at 5,000 like the nested ones
 - [x] Decided 2026-12-04: opening a collection's Fields or Indexes in the explorer records usage (`metadata.usage`, at most every 10 minutes per collection), so a collection that is only browsed stays fresh
