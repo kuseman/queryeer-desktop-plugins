@@ -2,7 +2,7 @@
 
 Things found while building plugins in this repository that a third-party plugin cannot do, or can only do by copying host internals. Each entry says what is missing, where the host has it internally, what this repo does instead, and a suggested fix.
 
-Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect (`plugins/mysql`, from F26), Kafka and Elasticsearch, and the dialects and catalogs that moved out of core in 0.24. Last updated: 2026-11-29. References are to the Queryeer Desktop repository at the commit named.
+Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect (`plugins/mysql`, from F26), Kafka and Elasticsearch, and the dialects and catalogs that moved out of core in 0.24. Last updated: 2026-12-05. References are to the Queryeer Desktop repository at the commit named.
 
 ## Releases
 
@@ -10,8 +10,9 @@ Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect
 - **0.21–0.23:** additive gaps as plugins hit them, e.g. F5's language features (0.22), B5 (0.22) and F29 (0.23).
 - **0.24.0** (2026-11-28) moved the dialects and catalogs out of core and published the engine API packages `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, the first step of F28.
 - **0.25.0** closes F21, F22, F23 and F24.
+- **0.26.0** closes B6, B7 and F30, found by the MongoDB pilot of the metadata cache (queryeer-desktop #243).
 
-Open: F4, F5 (JSON schemas), F8, F25 and B2 (both need design), F28 (planned next), D3, D4.
+Open: F4, F5 (JSON schemas), F8, F25 and B2 (both need design), F28 (planned next), B8, B9, B10, D3, D4.
 
 Priority:
 - **P1**: a real plugin needs it or has to duplicate meaningful code.
@@ -20,7 +21,7 @@ Priority:
 
 ## Status
 
-"Working tree" and "not yet committed" in a row mean it was written before that release; everything marked fixed has shipped, except what says 0.25. The plugins here build against the published packages (`@queryeer/api` and the engine API packages from npm, the backend APIs from Maven Central).
+"Working tree" and "not yet committed" in a row mean it was written before that release; everything marked fixed has shipped, except what says 0.25 or 0.26. The plugins here build against the published packages (`@queryeer/api` and the engine API packages from npm, the backend APIs from Maven Central).
 
 | Gap | Priority | Status |
 |---|---|---|
@@ -52,10 +53,16 @@ Priority:
 | F27 External JDBC drivers cannot be managed | P1 | ✅ Fixed in core (`bc6f890`): any registered driver, after the user approves its first install. Checked by hand on 2026-11-17 with the MySQL plugin: installed from a zip, driver approved and downloaded from the UI, queries against MariaDB 11.8, no jar copied by hand |
 | F28 Engine-specific API lives in `@queryeer/api` | P1 | Partly: 0.24 publishes `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, versioned with `@queryeer/api`. The plugins here still import the engine types from `@queryeer/api` (on `^0.23.0`, MySQL on `^0.20.0`) and move to the engine packages with their next release. The packages only re-export the types, which still live in `@queryeer/api`, and the registries are still `PluginContext` members. Left: the plugin-to-plugin service API, then the definitions move into the packages and the members are deprecated. Until then, no new engine-specific members on `PluginContext` |
 | F29 A plugin's frontend can reach its backend only as a query engine | P1 | ✅ Fixed in core (0.23): backend `context.actions().register(action, handler)`, frontend `context.backend.invoke(action, payload, { silent, timeoutMs })`, stdio `plugin.invoke`, documented in `DEVELOPMENT-PLUGIN.md` §5.5.1. Found when the Kafka plugin's topic list and connection test would otherwise have gone through payloadbuilder's engine. Kafka uses it, with the type from `@queryeer/api` |
+| F30 `BackendNotReadyError` can't be recognised from a plugin | P2 | ✅ Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`): code `BACKEND_NOT_READY` and `isBackendNotReadyError(error)`. MongoDB uses it. `context.backend.whenReady()` left open |
 | B1 File session on rebind | P1 | ✅ Fixed in core: `bindEngine` sends a binding-aware `file.change`. Deferred until the next edit when the host cannot resolve the text. |
 | B2 Columns fixed at result-set start | P2 | Open (needs design) |
 | B3 Warning severity | P2 | ✅ Fixed in core: `OutputSeverity.WARNING` / `"warning"` end to end. |
 | B5 Plugin catalogs get no SQL editor services | P2 | ✅ Fixed in core for 0.22 (`249cc94c` on `feature/api-0.22.0`): `PayloadbuilderCatalogSqlEditorServices.systemTables()`. MongoDB 0.3.0 uses it (checked in the app 2026-11-22). Found while testing it: quoted names such as `mongo#"db".orders` got no columns (fixed for 0.23, `b8daf934` on `feature/api-0.23.0`), and a view in the database broke `sys#columns` for every collection (fixed in payloadbuilder 1.17, `637a709`). Columns beyond `sys#columns`, looked up per referenced table (MongoDB samples documents), come from `systemTables(TableColumns)` in core 0.23 (uncommitted on `feature/api-0.23.0`). |
+| B6 The metadata cache records usage of any path | P1 | ✅ Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`): a use is ignored when a complete crawl shows the path isn't a level. MongoDB's own check removed |
+| B7 A level's status doesn't say whether its own crawl failed | P2 | ✅ Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`): `lastCrawl` on `MetadataLevelStatus`. MongoDB reads it |
+| B8 `metadata.refresh` has no depth | P3 | Open |
+| B9 No partial failure inside a level | P2 | Open (needs a decision): MongoDB uses an `error` attribute the panel doesn't show |
+| B10 Browsing counts as much usage as a query | P3 | Open: MongoDB throttles browsing itself; revisit when a second plugin does |
 | P1 Payloadbuilder's Mongo catalog can't trust invalid certificates | P3 | ✅ Fixed in payloadbuilder 1.16.0: catalog property `tlsAllowInvalidCertificates`, which MongoDB's catalog sets (2026-11-20) |
 | B4 Runner working directory | P3 | ✅ Fixed in core: `queryeer.builtins.dir` / `QUERYEER_BUILTINS_DIR`. MongoDB's smoke test uses it. |
 | D1 Developer plugin folders | P1 | ✅ Fixed in core (working tree, 2026-11-19): `QUERYEER_DEV_PLUGINS`, `DEVELOPMENT-PLUGIN.md` §8.4 |
@@ -367,6 +374,11 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 - **Left:** the plugin-to-plugin service API, then the definitions and registries move into the packages and the `PluginContext` members are deprecated. Planned after 0.25.
 - **Until then:** no new engine-specific members on `PluginContext`; each one is another change plugin authors make twice.
 
+### F30 (P2): `BackendNotReadyError` can't be recognised from a plugin
+- **Behaviour:** `context.backend.invoke` rejects with `BackendNotReadyError` while Queryeer's backend starts. A plugin bundles its own copy of `@queryeer/api`, so `instanceof` is false for Queryeer's class, and the error had no `name` or `code` to check instead.
+- **Workaround here:** MongoDB's `mongoMetadata.ts` matched the message text ("Backend is not up and running yet") to retry a view's first load while Queryeer starts.
+- **Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`):** the error has `code` `BACKEND_NOT_READY` (as `PluginBackendError.code`) and `name`, and `@queryeer/api/backend` exports `isBackendNotReadyError(error)`, which reads the code. MongoDB uses it; its message check is gone. Left open: a `context.backend.whenReady()`, so views don't each retry.
+
 ## Backend (`backend-api` / protocol)
 
 ### B1 (P1): File session not updated on rebind
@@ -395,6 +407,31 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 - **Suggestion (core 0.22):** expose the generic implementation through the exported API, e.g. a `systemTableEditorServices()` on `PayloadbuilderCatalogProviderRegistry`, and use it in `PayloadbuilderMongoCatalogProvider.editorServices()`.
 - **Fixed in core (2026-11-21, for 0.22, `249cc94c`):** the class moved into the exported foundation package, package-private, reached through the static `PayloadbuilderCatalogSqlEditorServices.systemTables()`; the built-in catalogs use it too. The plugin returns it from `editorServices()` once it needs Queryeer 0.22: the method runs while editing, not at activation, so on 0.21 the class would be missing then.
 - **Also in 0.22:** `buildCatalogPatch` reports changed input properties by default (it reported nothing, which is why the plugin overrides it), and `DependencyExtension.whenDependencyActive` logs failures instead of throwing them.
+
+### B6 (P1): The metadata cache records usage of any path
+- **Behaviour:** `MetadataCache.recordUsage` (and the `metadata.usage` action) stored usage for any path, and a level used for the first time is crawled at once. A name that isn't a collection, a typo in a query or a user name in `usersInfo`, became a level that failed and backed off for days.
+- **Workaround here:** MongoDB read the stored root before each use and recorded only names it lists (`MongoMetadataCrawler.recordUsage`). Every plugin whose users type names would need the same.
+- **Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`):** a use is ignored when the cache knows the path isn't a level: a stored node that isn't crawlable, a name missing from a complete (not truncated) crawl of the level that would list it, or any level before the connection's first root crawl. An ignored use isn't throttled, so the first use after the crawl that lists it counts. A level below one never crawled (a table under a database not expanded yet) still counts. A first expand (`metadata.snapshot` with `crawlIfMissing`) follows the same rule. MongoDB passes names as they are now.
+
+### B7 (P2): A level's status doesn't say whether its own crawl failed
+- **Behaviour:** `MetadataLevelStatus.state` is outranked by the connection's state: a paused connection or an unhealthy root shows as `paused` or `unhealthy` on every level, whether the level's own last crawl failed or not. A locked vault isn't counted as a failure.
+- **Workaround here:** MongoDB read `consecutiveFailures > 0` with `lastError`, and `state === "vaultLocked"` separately.
+- **Fixed in core for 0.26 (uncommitted on `feature/api-0.26.0`):** `lastCrawl` on the status (`MetadataCrawlOutcome`): `none`, `succeeded`, `failed` or `vaultLocked`, whatever the state. MongoDB reads it.
+
+### B8 (P3): `metadata.refresh` has no depth
+- **Behaviour:** `metadata.refresh` with `wait` answers with the level alone, so a view showing two levels deep calls `metadata.snapshot` again for its depth.
+- **Workaround here:** MongoDB's `loadLevel` reads the snapshot after each refresh.
+- **Suggestion:** a `depth` on `MetadataRefreshPayload`, as `MetadataSnapshotPayload` has.
+
+### B9 (P2): No partial failure inside a level
+- **Behaviour:** a crawl either stores its level or fails as a whole. Part of a level can fail on its own: a database whose collections the user can't list, a collection whose field sample timed out while its indexes were read.
+- **Workaround here:** MongoDB sets an `error` attribute on the node and its own views show it. Queryeer's Metadata panel and `status` don't know about it.
+- **Suggestion:** a reserved `error` attribute the panel shows on the node, or say in the spec that partial failures are the plugin's.
+
+### B10 (P3): Browsing counts as much usage as a query
+- **Behaviour:** core throttles a level's usage to once per 30 s, and each counted use adds 0.3 to its score. Opening and closing a folder in a tree would make a collection hot in a few clicks.
+- **Workaround here:** MongoDB's explorer reports browsing at most every 10 minutes per collection (`noteBrowsed`).
+- **Suggestion:** if other plugins do the same, a weaker kind of use (browsing, completion) with a smaller increment in core.
 
 ### P1 (P3): Payloadbuilder's Mongo catalog can't trust invalid certificates
 - **Behaviour:** payloadbuilder's `MongoCatalog` builds its own client from a connection string. Trusting invalid TLS certificates needs an `SSLContext` in the Java driver, which a connection string can't express, so a MongoDB connection with "Allow invalid certificates" can't serve the catalog.

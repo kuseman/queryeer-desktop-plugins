@@ -7,18 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.net.URI;
 import java.io.StringWriter;
 import java.lang.reflect.Proxy;
+import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -50,7 +48,6 @@ import com.queryeer.backend.api.SecuritySessionClosedException;
 import com.queryeer.backend.api.SettingsModule;
 import com.queryeer.backend.api.metadata.MetadataCache;
 import com.queryeer.backend.api.metadata.MetadataNode;
-import com.queryeer.backend.api.metadata.MetadataSnapshot;
 import com.queryeer.backend.contract.query.QueryExecuteOptions;
 import com.queryeer.backend.queryengine.payloadbuilder.PayloadbuilderCatalogSqlEditorServices;
 
@@ -768,7 +765,8 @@ abstract class BaseMongoContainerTest
             assertFalse(FieldSampler.flatten(fields)
                     .stream()
                     .anyMatch(field -> field.path()
-                            .startsWith("scores.")), "no column per key in completion");
+                            .startsWith("scores.")),
+                    "no column per key in completion");
         }
         finally
         {
@@ -839,9 +837,6 @@ abstract class BaseMongoContainerTest
     void queriesTellTheMetadataCacheWhichCollectionsTheyUse()
     {
         List<List<Object>> usage = new ArrayList<>();
-        // The stored root: what the cache knows to be collections
-        MetadataSnapshot root = new MetadataSnapshot(List.of(new MetadataNode("shop", MongoMetadataCrawler.KIND_DATABASE, Map.of(), List.of(collectionNode("orders")), false),
-                new MetadataNode("other", MongoMetadataCrawler.KIND_DATABASE, Map.of(), List.of(collectionNode("things")), false)), 1, Instant.now(), null);
         MetadataCache metadata = (MetadataCache) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { MetadataCache.class }, (_, method, args) ->
         {
             if ("recordUsage".equals(method.getName()))
@@ -849,26 +844,18 @@ abstract class BaseMongoContainerTest
                 usage.add(List.of(args[0], args[1]));
                 return null;
             }
-            if ("snapshot".equals(method.getName())
-                    && ((List<?>) args[1]).isEmpty())
-            {
-                return Optional.of(root);
-            }
             throw new UnsupportedOperationException(method.getName());
         });
         provider = new MongoQueryEngineProvider(clientCache, fileConnections, LargeValueStore.inlineOnly(), metadata, logger);
 
-        RecordingPublisher publisher = execute("{ \"find\": \"orders\" }\n{ \"count\": \"things\", \"$db\": \"other\" }\n{ \"explain\": { \"find\": \"orders\" } }\n{ \"dbStats\": 1 }\n{ \"find\": \"ordrs\" }",
-                local());
+        RecordingPublisher publisher = execute(
+                "{ \"find\": \"orders\" }\n{ \"count\": \"things\", \"$db\": \"other\" }\n{ \"explain\": { \"find\": \"orders\" } }\n{ \"dbStats\": 1 }\n{ \"find\": \"ordrs\" }", local());
 
         assertEquals(List.of("completed"), publisher.terminalEvents);
-        assertEquals(List.of(List.of("local", List.of("shop", "orders")), List.of("local", List.of("other", "things")), List.of("local", List.of("shop", "orders"))), usage,
-                "the collection each command names, also inside an explain; none for a database-wide command, nor for a name that isn't a known collection");
-    }
-
-    private static MetadataNode collectionNode(String name)
-    {
-        return new MetadataNode(name, MongoMetadataCrawler.KIND_COLLECTION, Map.of("type", "collection"), List.of(), true);
+        assertEquals(
+                List.of(List.of("local", List.of("shop", "orders")), List.of("local", List.of("other", "things")), List.of("local", List.of("shop", "orders")),
+                        List.of("local", List.of("shop", "ordrs"))),
+                usage, "the collection each command names, also inside an explain, and none for a database-wide command; core ignores a name that isn't a collection");
     }
 
     private static MetadataNode child(List<MetadataNode> nodes, String name)
@@ -877,9 +864,11 @@ abstract class BaseMongoContainerTest
                 .filter(node -> node.name()
                         .equals(name))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("No " + name + " in " + nodes.stream()
-                        .map(MetadataNode::name)
-                        .toList()));
+                .orElseThrow(() -> new AssertionError("No " + name
+                                                      + " in "
+                                                      + nodes.stream()
+                                                              .map(MetadataNode::name)
+                                                              .toList()));
     }
 
     @Test

@@ -1,6 +1,7 @@
 // The MongoDB metadata the views and completion show: databases, collections, sampled fields and indexes from the
 // metadata cache Queryeer keeps for this plugin (0.26), document counts and value suggestions read live.
 
+import { isBackendNotReadyError } from "@queryeer/api/backend/BackendNotReadyError";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import {
   METADATA_ACTIONS,
@@ -325,7 +326,7 @@ async function loadLevel(
       cache.set(cacheKey, { status: "loaded", items: snapshot?.nodes ?? [] });
     }
   } catch (error) {
-    if (isBackendNotReady(error) && attempt < NOT_READY_RETRIES) {
+    if (isBackendNotReadyError(error) && attempt < NOT_READY_RETRIES) {
       setTimeout(() => void loadLevel(context, cache, cacheKey, connectionId, path, mode, attempt + 1), NOT_READY_DELAY_MS);
       return;
     }
@@ -341,23 +342,19 @@ async function loadLevel(
 }
 
 /**
- * Why the level's last crawl failed, or undefined when it didn't. By the level's own failure count, not its state: a
- * paused connection or a failing root (unhealthy) outranks a level's failure, or its success, in the state.
+ * Why the level's last crawl failed, or undefined when it didn't. By the level's own outcome (`lastCrawl`), not its
+ * state: a paused connection or a failing root (unhealthy) outranks a level's failure, or its success, in the state.
  */
 function failure(snapshot: MetadataSnapshot | undefined): string | undefined {
-  if (!snapshot) {
-    return undefined;
+  switch (snapshot?.status.lastCrawl) {
+    case "failed":
+      return snapshot.status.lastError ?? "The crawl failed";
+    case "vaultLocked":
+      // Not a failure in core: the crawl runs again once the vault is unlocked
+      return "The vault is locked";
+    default:
+      return undefined;
   }
-  if (snapshot.status.consecutiveFailures > 0) {
-    return snapshot.status.lastError ?? "The crawl failed";
-  }
-  // A locked vault isn't counted as a failure: the crawl runs again once it is unlocked
-  return snapshot.status.state === "vaultLocked" ? "The vault is locked" : undefined;
-}
-
-function isBackendNotReady(error: unknown): boolean {
-  // Queryeer's BackendNotReadyError; its class isn't shared with the plugin's bundle, so the message tells
-  return error instanceof Error && error.message.startsWith("Backend is not up and running yet");
 }
 
 function message(error: unknown): string {

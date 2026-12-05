@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -13,7 +12,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.bson.BsonArray;
-import org.bson.BsonBoolean;
 import org.bson.BsonDocument;
 import org.bson.BsonInt32;
 import org.bson.BsonString;
@@ -209,9 +207,8 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
     }
 
     /**
-     * The problems a run of {@code text} would report before connecting: at most one, since parsing stops at the first. Each is
-     * {@code { message, line, column }}, the position 1-based. Only problems with a position, which the editor can underline: an empty
-     * file isn't an error while typing.
+     * The problems a run of {@code text} would report before connecting: at most one, since parsing stops at the first. Each is {@code { message, line, column }}, the position 1-based. Only problems
+     * with a position, which the editor can underline: an empty file isn't an error while typing.
      */
     static List<Map<String, Object>> validate(String text)
     {
@@ -321,8 +318,8 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
     }
 
     /**
-     * The estimated document count of each collection and time-series collection of a database, by name: the metadata-based estimate, cheap on large collections. A collection the user cannot count
-     * is left out, and views have none.
+     * The estimated document count of each collection and time-series collection of a database, by name: the metadata-based estimate, cheap on large collections. A collection the user cannot count is
+     * left out, and views have none.
      */
     static Map<String, Long> collectionCounts(MongoClient client, String database)
     {
@@ -354,8 +351,8 @@ final class MongoQueryEngineProvider implements QueryEngineProvider
 
     /**
      * Tells the metadata cache that a query used a collection, so it keeps its fields fresh: the collection a command names ({@code find}, {@code aggregate}, {@code count}...), also inside a
-     * hand-written {@code explain}. Nothing for database-wide commands ({@code aggregate: 1}, {@code dbStats}), and nothing for a name the cache doesn't list as a collection of the database (a
-     * typo, or a user name in {@code usersInfo}): usage is stored, and would keep crawling a collection that isn't there.
+     * hand-written {@code explain}. Nothing for database-wide commands ({@code aggregate: 1}, {@code dbStats}); a name that isn't a collection (a typo, or a user name in {@code usersInfo}) is ignored
+     * by the cache.
      */
     private void recordUsage(String connectionId, String database, BsonDocument command)
     {
