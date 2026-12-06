@@ -13,6 +13,7 @@ import {
   SETTINGS_MODULE_ID,
   TEST_CONNECTION_TIMEOUT_MS
 } from "./constants.js";
+import { registerConnectWelcome } from "./ConnectWelcome.js";
 import { registerPayloadbuilderCatalog } from "./payloadbuilderCatalog.js";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
 import styles from "./styles.css";
@@ -33,6 +34,7 @@ export const kafkaPlugin: ExternalPlugin = {
     const backend = context.backend;
     injectStyles();
     registerSettings(context, backend);
+    disposables.push(registerConnectWelcome(context));
     const catalog = registerPayloadbuilderCatalog(context, backend);
     if (catalog) {
       disposables.push(catalog);
