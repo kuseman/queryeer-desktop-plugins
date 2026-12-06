@@ -15,6 +15,7 @@ import {
   TEST_CONNECTION_TIMEOUT_MS
 } from "./constants.js";
 import { registerMigration } from "./migration.js";
+import { registerConnectWelcome } from "./ConnectWelcome.js";
 import { registerPayloadbuilderCatalog } from "./payloadbuilderCatalog.js";
 import styles from "./styles.css";
 
@@ -36,6 +37,7 @@ export const elasticsearchPlugin: ExternalPlugin = {
     registerSettings(context, backend);
     // After the settings, so they are loaded when it runs
     registerMigration(context.settings);
+    disposables.push(registerConnectWelcome(context));
     const catalog = registerPayloadbuilderCatalog(context, backend);
     if (catalog) {
       disposables.push(catalog);

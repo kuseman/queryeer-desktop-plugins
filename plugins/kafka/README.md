@@ -1,6 +1,6 @@
 # Queryeer Kafka Plugin
 
-Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`).
+Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.26: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`), and 0.26 for its entry on the welcome page.
 
 ## What it adds
 
@@ -10,6 +10,7 @@ Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog ove
   - SASL `OAUTHBEARER` and `GSSAPI` with a whole JAAS configuration (optional for GSSAPI, which may be set up for the JVM);
   - passwords and JAAS configurations are kept in the Queryeer vault, never in settings;
   - **Test connection** asks the cluster for its id and brokers, also for a connection that isn't saved yet.
+- **"Add a Kafka Connection..."** in the welcome page's Connect section (Queryeer 0.26) while there are no connections; it opens the connection settings.
 - **The `kafka` payloadbuilder catalog**, when payloadbuilder is installed (an optional dependency). It replaces Queryeer's built-in one (since Queryeer 0.24 it is the only one), so files that use the `kafka` catalog keep working after picking one of the plugin's connections.
   - The catalog panel picks the connection and, optionally, a topic. **Reload topics** lists the cluster's topics.
   - Tables: `kafka#topic.<name>` (or `kafka#topic` with the panel's topic), `kafka#metadata.topics`, `kafka#metadata.partitions` and the other tables of payloadbuilder's kafka catalog.
@@ -37,7 +38,7 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 
 - **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-kafka`.
 - **Bundled:** `kafka-clients` (`kafka.clients.version`, the version payloadbuilder's catalog is built with), the catalog and its libraries, and `avro` for Avro and schema-registry topics.
-- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package; the imports are types only, so the plugin still runs on Queryeer 0.23.
+- **`@queryeer/api` 0.26 and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.
 - **A local Kafka to try it on:** `sh plugins/kafka/scripts/local-kafka.sh start`, then `seed` for the topics `orders` (3 partitions, keys and headers), `payments` and `customers`, and a consumer group `billing` part way into `orders`. `status` lists them, `stop` keeps the data, `rm` removes it. Connect with `localhost:9092` and `PLAINTEXT`.
