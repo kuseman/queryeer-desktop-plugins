@@ -12,7 +12,7 @@ Found while building: MongoDB (`plugins/mongodb`), the MySQL and MariaDB dialect
 - **0.25.0** closes F21, F22, F23 and F24.
 - **0.26.0** closes B6, B7 and F30, found by the MongoDB pilot of the metadata cache (queryeer-desktop #243), and F25 (`core.timeseries`, #244).
 
-Open: F4, F5 (JSON schemas), F8, B2 (needs design), F28 (planned next), B8, B9, B10, D3, D4.
+Open: F4, F5 (JSON schemas), F8, B2 (needs design), F28 (in progress for 0.27), B8, B9, B10, D3, D4.
 
 Priority:
 - **P1**: a real plugin needs it or has to duplicate meaningful code.
@@ -51,7 +51,7 @@ Priority:
 | F25 No charts or live dashboards | P2 | ✅ Fixed in core for 0.26 (#244, on `feature/api-0.26.0`): `core.timeseries`, `context.timeseries.registerDashboard`/`openDashboard`, `components.TimeSeriesChart`, `invoke`'s `signal`. MongoDB's server overview uses it |
 | F26 No public API for a JDBC dialect's frontend | P1 | Items 1–4 fixed in core (`feat/plugin-api-0.20`): forms from the backend dialect's fields, `context.jdbcDialects`, and the template registries `context.jdbcTreeActions`, `context.symbolActions`, `context.whenExpressions` (4 in `9903535`). Item 5 (plan toggle) fixed in the working tree with no new API. Item 6 moved to F28 (Phase 0.4), decided 2026-11-18. |
 | F27 External JDBC drivers cannot be managed | P1 | ✅ Fixed in core (`bc6f890`): any registered driver, after the user approves its first install. Checked by hand on 2026-11-17 with the MySQL plugin: installed from a zip, driver approved and downloaded from the UI, queries against MariaDB 11.8, no jar copied by hand |
-| F28 Engine-specific API lives in `@queryeer/api` | P1 | Partly: 0.24 publishes `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, versioned with `@queryeer/api`. The plugins here still import the engine types from `@queryeer/api` (on `^0.23.0`, MySQL on `^0.20.0`) and move to the engine packages with their next release. The packages only re-export the types, which still live in `@queryeer/api`, and the registries are still `PluginContext` members. Left: the plugin-to-plugin service API, then the definitions move into the packages and the members are deprecated. Until then, no new engine-specific members on `PluginContext` |
+| F28 Engine-specific API lives in `@queryeer/api` | P1 | Partly: 0.24 publishes `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, versioned with `@queryeer/api`. The plugins here still import the engine types from `@queryeer/api` (on `^0.23.0`, MySQL on `^0.20.0`) and move to the engine packages with their next release. The packages only re-export the types, which still live in `@queryeer/api`, and the registries are still `PluginContext` members. For 0.27 (on core's `feature/api-0.27.0`): the plugin-to-plugin service API `context.services`, with `JDBC_SERVICE` and `PAYLOADBUILDER_SERVICE`; `jdbcDialects`, `jdbcTreeActions`, `jdbcTreeContextMenu` and `payloadbuilderCatalog` deprecated; `jdbcDrivers` stays in core. Left: the engines as their own workspace packages in core, and the definitions moving into the packages. No new engine-specific members on `PluginContext` |
 | F29 A plugin's frontend can reach its backend only as a query engine | P1 | ✅ Fixed in core (0.23): backend `context.actions().register(action, handler)`, frontend `context.backend.invoke(action, payload, { silent, timeoutMs })`, stdio `plugin.invoke`, documented in `DEVELOPMENT-PLUGIN.md` §5.5.1. Found when the Kafka plugin's topic list and connection test would otherwise have gone through payloadbuilder's engine. Kafka uses it, with the type from `@queryeer/api` |
 | F30 `BackendNotReadyError` can't be recognised from a plugin | P2 | ✅ Fixed in core for 0.26 (on `feature/api-0.26.0`): code `BACKEND_NOT_READY` and `isBackendNotReadyError(error)`. MongoDB uses it. `context.backend.whenReady()` left open |
 | B1 File session on rebind | P1 | ✅ Fixed in core: `bindEngine` sends a binding-aware `file.change`. Deferred until the next edit when the host cannot resolve the text. |
@@ -365,14 +365,23 @@ Not a gap: engine-specific panels. They already work through `layout.registerVie
 - **Stays in core:** `context.symbolActions` and `context.whenExpressions` (every engine uses them), and the driver methods on `appShell` (the main process owns `libShared`, and drivers are process-wide; [`specs/v1-milestone.md`](specs/v1-milestone.md) §5).
 - **Also covers F26 item 6:** the tree-node icon contributor, settings `setValue` plus `initJdbcFileBinding` for welcome flows that create a connection, and SQL Server's `getExpressionRuntime` and `getCoreSettingsService` uses.
   - **Welcome flows, until then (2026-11-24):** core 0.24 documents the connections setting `core.queryengine.jdbc.connections` as a contract (DEVELOPMENT-PLUGIN.md §7.12.1). The SQLite plugin's database-file screen creates a connection with `context.settings.setValue` and binds the query file with `fileMediator.bindEngine`, both already public, so it builds against `@queryeer/api` 0.23 and can be bundled in 0.24. It moves to `@queryeer/jdbc-api` with the split.
-- **Blocked by:** a public plugin-to-plugin service API in the frontend plugin context. Without it, split packages would only move type files: the objects would still come from core's `PluginContext`.
+- **Was blocked by:** a public plugin-to-plugin service API in the frontend plugin context. Without it, split packages would only move type files: the objects would still come from core's `PluginContext`. Done for 0.27, see below.
 - **How it is found (decided 2026-11-18):** the JDBC and payloadbuilder frontends first become their own workspace packages in core, compiled against `@queryeer/api` and their engine's API package alone. Every import that no longer compiles is recorded here. See [`specs/v1-milestone.md`](specs/v1-milestone.md) Phase 0.4.
 - **Suggested fix (Phase 0.4):**
   - the plugin-to-plugin service API in `@queryeer/api`
   - types-only `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`, released with their plugins (npm scope decided 2026-11-18, [`specs/v1-milestone.md`](specs/v1-milestone.md) §5 rule 6)
   - the `PluginContext` members above deprecated, then removed per the deprecation policy
 - **Done in 0.24:** `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api` are published with each Queryeer release, versioned with `@queryeer/api` (their trusted publishers were validated by the 0.24 publish). For now they re-export the types from `@queryeer/api`, so a plugin's imports stay the same when the definitions move. The dialects and catalogs here don't use them yet: they still import from `@queryeer/api`, which works until the definitions move, and switch with their next release. When the packages move to this repository, their version continues above core's, and `repository.url` changes for npm provenance.
-- **Left:** the plugin-to-plugin service API, then the definitions and registries move into the packages and the `PluginContext` members are deprecated. Planned after 0.25.
+- **Done for 0.27 (core's `feature/api-0.27.0`, 2026-12-07), design in core's `documentation/PLUGIN_SERVICES_SPEC.md`:**
+  - `context.services.provide(key, create)`, `get(key)` and `require(key)`. A service is found only through a declared dependency, and `create(consumer)` runs once per consuming plugin. Keys are strings (`serviceKey<T>(id)`), so they match across bundles.
+  - `JDBC_SERVICE` (`dialects`, `treeActions`, `treeContextMenu`) from `core.queryengine.jdbc`, and `PAYLOADBUILDER_SERVICE` (`catalogs`) from `core.queryengine.payloadbuilder`, re-exported by `@queryeer/jdbc-api` and `@queryeer/payloadbuilder-api`.
+  - `context.jdbcDialects`, `jdbcTreeActions`, `jdbcTreeContextMenu` and `payloadbuilderCatalog` are deprecated and work on the same registries. They are removed when the engines move out.
+  - **`context.jdbcDrivers` stays in core (decided 2026-12-06).** Drivers are process-wide, and approvals belong to the plugin that registers a driver.
+- **Left:**
+  - `packages/plugin-jdbc` and `packages/plugin-payloadbuilder` as workspace packages in core, compiled against the public API alone. Each import that doesn't compile is recorded here.
+  - The core code that reaches into JDBC directly turns into extension points: `ExplorerView`, query plan dialect support, SQL completion and hover, `symbol-action-invoke`, `PluginHost` and `bootstrap`.
+  - The definitions move into the engine packages.
+  - **This repository's plugins:** they switch to the services with their next release, which needs Queryeer 0.27.
 - **Until then:** no new engine-specific members on `PluginContext`; each one is another change plugin authors make twice.
 
 ### F30 (P2): `BackendNotReadyError` can't be recognised from a plugin
