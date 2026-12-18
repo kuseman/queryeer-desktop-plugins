@@ -4,7 +4,7 @@ import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
 import type { SettingsContribution } from "@queryeer/api/settings/SettingsExtension";
-import type { JdbcManagedDriverContribution, TreeActionTemplateContribution } from "@queryeer/jdbc-api";
+import { JDBC_SERVICE, type JdbcManagedDriverContribution, type TreeActionTemplateContribution } from "@queryeer/jdbc-api";
 
 // The backend uses the same values (plugin.json, SqlServerDialect's id, SqlServerDialectContributor.DRIVER_CLASS_NAME)
 export const PLUGIN_ID = "com.queryeer.jdbc.sqlserver";
@@ -201,11 +201,12 @@ export const sqlServerPlugin: ExternalPlugin = {
   },
 
   activate: (context) => {
+    const jdbc = context.services.require(JDBC_SERVICE);
     context.jdbcDrivers.registerDriver(SQLSERVER_DRIVER);
     disposables = [
-      context.jdbcDialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
+      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
       context.settings.registerSettings(SETTINGS),
-      ...TREE_ACTION_TEMPLATES.map((template) => context.jdbcTreeActions.registerTemplate(template)),
+      ...TREE_ACTION_TEMPLATES.map((template) => jdbc.treeActions.registerTemplate(template)),
       ...SYMBOL_ACTION_TEMPLATES.map((template) => context.symbolActions.registerTemplate(template)),
       context.whenExpressions.registerTemplates(WHEN_EXPRESSION_TEMPLATES),
       // Adds the plan XML option to a SQL Server file's plan runs; the backend reads it (SqlServerQueryExecutor)

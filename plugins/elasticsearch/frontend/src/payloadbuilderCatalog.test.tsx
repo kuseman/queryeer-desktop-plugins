@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ComboboxProps } from "@queryeer/api/components/Combobox";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
 import type { PayloadbuilderCatalogPanelProps } from "@queryeer/payloadbuilder-api";
 import type { ElasticsearchConnection } from "./connections.js";
@@ -18,6 +19,29 @@ const connections: ElasticsearchConnection[] = [
 
 let container: HTMLDivElement;
 let root: Root;
+let comboboxProps: ComboboxProps | undefined;
+
+/** Stands in for Queryeer's Combobox, which core tests: shows what the panel gives it, and calls onOpen when "opened". */
+function FakeCombobox(props: ComboboxProps): JSX.Element {
+  comboboxProps = props;
+  const listed = props.options.slice(0, props.maxOptions ?? 200).map((option) => (typeof option === "string" ? option : option.value));
+  return (
+    <div className="fake-combobox">
+      <input id={props.id} value={props.value} placeholder={props.placeholder} onChange={(event) => props.onChange(event.currentTarget.value)} />
+      <button type="button" className="fake-combobox-open" onClick={() => props.onOpen?.()}>
+        {props.toggleLabel}
+      </button>
+      <div className="fake-combobox-summary">{props.summary ?? ""}</div>
+      <ul>
+        {listed.map((value) => (
+          <li key={value} onClick={() => props.onChange(value)}>
+            {value}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 beforeEach(() => {
   container = document.createElement("div");
@@ -28,23 +52,25 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  comboboxProps = undefined;
 });
 
-function renderPanel(backend: PluginBackend, properties: Record<string, unknown>, setProperty = vi.fn(), contribution = elasticsearchCatalogContribution(() => connections, backend)) {
+function renderPanel(backend: PluginBackend, properties: Record<string, unknown>, setProperty = vi.fn(), contribution = elasticsearchCatalogContribution(() => connections, backend, FakeCombobox)) {
   act(() => {
     root.render(contribution.renderPanel!({ fileId: "f1", alias: "es", properties, setProperty } as unknown as PayloadbuilderCatalogPanelProps));
   });
   return setProperty;
 }
 
-/** Opens the suggestion list (when closed) and returns what it shows. */
+/** The suggestions the index field lists. */
 function indexOptions(): string[] {
-  if (!container.querySelector(".qes-combobox-popup")) {
-    act(() => {
-      container.querySelector<HTMLButtonElement>(".qes-combobox-toggle")!.click();
-    });
-  }
-  return Array.from(container.querySelectorAll<HTMLLIElement>("#com-queryeer-elasticsearch-catalog-indices-es li")).map((option) => option.textContent ?? "");
+  return Array.from(container.querySelectorAll<HTMLLIElement>(".fake-combobox li")).map((option) => option.textContent ?? "");
+}
+
+function openIndexList(): Promise<void> {
+  return act(async () => {
+    container.querySelector<HTMLButtonElement>(".fake-combobox-open")!.click();
+  });
 }
 
 function indexInput(): HTMLInputElement {
@@ -68,7 +94,7 @@ describe("matchIndices", () => {
 
 describe("the catalog contribution", () => {
   it("replaces the built-in elasticsearch catalog and stores what it does", () => {
-    const contribution = elasticsearchCatalogContribution(() => connections, { invoke: vi.fn() } as unknown as PluginBackend);
+    const contribution = elasticsearchCatalogContribution(() => connections, { invoke: vi.fn() } as unknown as PluginBackend, FakeCombobox);
 
     expect(contribution).toMatchObject({ catalogId: "elasticsearch", defaultAlias: "es" });
     expect(contribution.filterPersistedProperties!({ connectionId: "local", index: "orders", endpoint: "http://x", extra: 1 })).toEqual({ connectionId: "local", index: "orders" });
@@ -93,12 +119,28 @@ describe("the catalog panel", () => {
     expect(options).toEqual(["Select connection", "Local"]);
   });
 
-  it("shows a connection that no longer exists as unavailable", () => {
+  it("names a connection that no longer exists in words, with its id as the tooltip, and keeps it picked", () => {
     renderPanel({ invoke: vi.fn() } as unknown as PluginBackend, { connectionId: "gone" });
 
-    const options = Array.from(container.querySelectorAll<HTMLOptionElement>("#com-queryeer-elasticsearch-catalog-connection-es option")).map((option) => option.textContent);
-    expect(options).toContain("gone (unavailable)");
+    const select = container.querySelector<HTMLSelectElement>("#com-queryeer-elasticsearch-catalog-connection-es")!;
+    const option = select.querySelector<HTMLOptionElement>("option[value='gone']")!;
+    expect(option.textContent).toBe("Missing connection (deleted, or from before this plugin)");
+    expect(option.title).toBe("Connection id gone");
+    expect(select.value).toBe("gone");
+    expect(select.title).toBe("Connection id gone");
     expect(container.querySelector<HTMLButtonElement>(".payloadbuilder-catalog-button")!.disabled).toBe(true);
+  });
+
+  it("names a disabled connection by its title", () => {
+    renderPanel({ invoke: vi.fn() } as unknown as PluginBackend, { connectionId: "off" });
+
+    expect(container.querySelector("#com-queryeer-elasticsearch-catalog-connection-es option[value='off']")?.textContent).toBe("http://off:9200 (disabled)");
+  });
+
+  it("gives a usable connection no tooltip", () => {
+    renderPanel({ invoke: vi.fn() } as unknown as PluginBackend, { connectionId: "local" });
+
+    expect(container.querySelector<HTMLSelectElement>("#com-queryeer-elasticsearch-catalog-connection-es")!.hasAttribute("title")).toBe(false);
   });
 
   it("lists indices through the plugin's own backend action, as suggestions for a free-text index", async () => {
@@ -112,15 +154,17 @@ describe("the catalog panel", () => {
     expect(invoke).toHaveBeenCalledWith(ACTION_LIST_INDICES, { connectionId: "local" }, { timeoutMs: LIST_INDICES_TIMEOUT_MS });
     expect(indexInput().value).toBe("logs-*");
     // logs-* matches none of them, and the list says so instead of showing nothing
-    expect(container.querySelector(".qes-combobox-hint")?.textContent).toBe("logs-* matches none of the 2 listed indices");
+    expect(container.querySelector(".qes-index-hint")?.textContent).toBe("logs-* matches none of the 2 listed indices");
     expect(indexOptions()).toEqual([]);
-    expect(container.querySelector(".qes-combobox-summary")?.textContent).toBe("logs-* matches none of the 2 listed indices");
+    expect(container.querySelector(".fake-combobox-summary")?.textContent).toBe("logs-* matches none of the 2 listed indices");
+    // The panel matches the pattern itself, so Queryeer's field must list the options as given
+    expect(comboboxProps).toMatchObject({ filter: "none", maxOptions: 200, toggleLabel: "Show indices", className: "qes-index-field", inputClassName: "payloadbuilder-catalog-input" });
   });
 
   it("keeps the listed indices when the panel is shown again", async () => {
     const invoke = vi.fn(async () => ({ indices: ["orders"] }));
     const backend = { invoke } as unknown as PluginBackend;
-    const contribution = elasticsearchCatalogContribution(() => connections, backend);
+    const contribution = elasticsearchCatalogContribution(() => connections, backend, FakeCombobox);
     renderPanel(backend, { connectionId: "local" }, vi.fn(), contribution);
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".payloadbuilder-catalog-button")!.click();
@@ -174,26 +218,20 @@ describe("the index suggestions", () => {
   it("lists what a pattern matches, and says how many", async () => {
     await renderLoaded("filebeat-*");
 
-    expect(container.querySelector(".qes-combobox-hint")?.textContent).toBe("filebeat-* matches 2 indices");
+    expect(container.querySelector(".qes-index-hint")?.textContent).toBe("filebeat-* matches 2 indices");
     expect(indexOptions()).toEqual(["filebeat-8.7", "filebeat-8.8"]);
   });
 
-  it("picks a suggestion with the keyboard", async () => {
-    const setProperty = await renderLoaded("");
-
-    act(() => {
-      indexInput().focus();
-      indexInput().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    });
-    act(() => {
-      indexInput().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    });
-    act(() => {
-      indexInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  it("says when more indices match than are listed", async () => {
+    const many = Array.from({ length: 250 }, (_, position) => `logs-${position}`);
+    renderPanel({ invoke: vi.fn(async () => ({ indices: many })) } as unknown as PluginBackend, { connectionId: "local", index: "logs" });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".payloadbuilder-catalog-button")!.click();
     });
 
-    expect(setProperty).toHaveBeenCalledWith("index", "filebeat-8.8");
-    expect(container.querySelector(".qes-combobox-popup")).toBeNull();
+    expect(comboboxProps?.options).toHaveLength(250);
+    expect(comboboxProps?.summary).toBe("250 matching, first 200 shown");
+    expect(container.querySelector(".qes-index-hint")).toBeNull();
   });
 
   it("picks a suggestion with the mouse", async () => {
@@ -201,21 +239,57 @@ describe("the index suggestions", () => {
 
     expect(indexOptions()).toEqual(["orders"]);
     act(() => {
-      container.querySelector<HTMLLIElement>("#com-queryeer-elasticsearch-catalog-indices-es li")!.click();
+      container.querySelector<HTMLLIElement>(".fake-combobox li")!.click();
     });
 
     expect(setProperty).toHaveBeenCalledWith("index", "orders");
   });
 
-  it("loads the indices from the toggle when they aren't loaded yet", async () => {
+  it("loads the indices when the list opens before they are loaded", async () => {
     const invoke = vi.fn(async () => ({ indices }));
     renderPanel({ invoke } as unknown as PluginBackend, { connectionId: "local" });
+    expect(comboboxProps?.summary).toBe("Not loaded yet: use Reload indices");
 
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(".qes-combobox-toggle")!.click();
-    });
+    await openIndexList();
 
     expect(invoke).toHaveBeenCalledWith(ACTION_LIST_INDICES, { connectionId: "local" }, { timeoutMs: LIST_INDICES_TIMEOUT_MS });
-    expect(Array.from(container.querySelectorAll("#com-queryeer-elasticsearch-catalog-indices-es li")).map((option) => option.textContent)).toEqual(indices);
+    expect(indexOptions()).toEqual(indices);
+
+    await openIndexList();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't load again on opening after a failed load, so each open isn't another error", async () => {
+    const invoke = vi.fn(async () => {
+      throw new Error("Connection refused");
+    });
+    renderPanel({ invoke } as unknown as PluginBackend, { connectionId: "local" });
+
+    await openIndexList();
+    await openIndexList();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Connection refused");
+  });
+
+  it("doesn't fetch again on opening when the cluster has no indices", async () => {
+    const invoke = vi.fn(async () => ({ indices: [] }));
+    renderPanel({ invoke } as unknown as PluginBackend, { connectionId: "local" });
+
+    await openIndexList();
+    await openIndexList();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(comboboxProps?.summary).toBe("The cluster has no indices");
+  });
+
+  it("loads nothing without a usable connection", async () => {
+    const invoke = vi.fn();
+    renderPanel({ invoke } as unknown as PluginBackend, { connectionId: "gone" });
+
+    await openIndexList();
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(comboboxProps?.summary).toBe("Select a connection to list indices");
   });
 });

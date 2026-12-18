@@ -111,11 +111,22 @@ describe("the catalog panel", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Kafka did not answer within 30 seconds");
   });
 
-  it("keeps a connection that is no longer configured visible, and doesn't list its topics", () => {
+  it("keeps a connection that is no longer configured picked, named in words with its id as the tooltip, and doesn't list its topics", () => {
     renderPanel({ invoke: vi.fn() } as unknown as PluginBackend, { connectionId: "gone" });
 
-    expect(container.querySelector("#com-queryeer-kafka-catalog-connection-kafka option[value='gone']")?.textContent).toBe("gone (unavailable)");
+    const select = container.querySelector<HTMLSelectElement>("#com-queryeer-kafka-catalog-connection-kafka")!;
+    const option = select.querySelector<HTMLOptionElement>("option[value='gone']")!;
+    expect(option.textContent).toBe("Missing connection (deleted, or from before this plugin)");
+    expect(option.title).toBe("Connection id gone");
+    expect(select.value).toBe("gone");
+    expect(select.title).toBe("Connection id gone");
     expect(container.querySelector<HTMLButtonElement>(".payloadbuilder-catalog-button")!.disabled).toBe(true);
+  });
+
+  it("names a disabled connection by its servers", () => {
+    renderPanel({ invoke: vi.fn() } as unknown as PluginBackend, { connectionId: "off" });
+
+    expect(container.querySelector("#com-queryeer-kafka-catalog-connection-kafka option[value='off']")?.textContent).toBe("off:9092 (disabled)");
   });
 });
 

@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
+import { JDBC_SERVICE } from "@queryeer/jdbc-api";
 import { DIALECT_ID, PLUGIN_ID, POSTGRES_DRIVER, postgresPlugin } from "./plugin.js";
 
 function createContext() {
   const dispose = vi.fn();
   const registration = vi.fn(() => ({ dispose }));
+  const jdbc = { dialects: { registerDialect: vi.fn(() => ({ dispose })) }, treeActions: { registerTemplate: registration } };
   const context = {
     jdbcDrivers: { registerDriver: vi.fn() },
-    jdbcDialects: { registerDialect: vi.fn(() => ({ dispose })) },
-    jdbcTreeActions: { registerTemplate: registration },
+    jdbc,
+    services: { require: vi.fn((key: string) => (key === JDBC_SERVICE ? jdbc : undefined)) },
     symbolActions: { registerTemplate: vi.fn(() => ({ dispose })) },
     whenExpressions: { registerTemplates: vi.fn(() => ({ dispose })) },
     queryEngines: { registerExecutionContextProvider: vi.fn(() => ({ dispose })) }
@@ -32,7 +34,7 @@ describe("postgresPlugin", () => {
 
     void postgresPlugin.activate(pluginContext);
 
-    expect(context.jdbcDialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
+    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
     expect(context.queryEngines.registerExecutionContextProvider).not.toHaveBeenCalled();
   });
 
@@ -41,7 +43,7 @@ describe("postgresPlugin", () => {
 
     void postgresPlugin.activate(pluginContext);
 
-    expect(context.jdbcTreeActions.registerTemplate).toHaveBeenCalledWith(expect.objectContaining({
+    expect(context.jdbc.treeActions.registerTemplate).toHaveBeenCalledWith(expect.objectContaining({
       id: `${PLUGIN_ID}.treeAction.selectTop100`,
       action: expect.objectContaining({ when: expect.stringContaining(`node.dialectId == '${DIALECT_ID}'`) })
     }));
