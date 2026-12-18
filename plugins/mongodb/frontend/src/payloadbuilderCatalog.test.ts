@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
-import { MONGODB_CATALOG_ID, mongoCatalogContribution, PAYLOADBUILDER_PLUGIN_ID, registerPayloadbuilderCatalog, resolveRuntimeProperties } from "./payloadbuilderCatalog.js";
+import { PAYLOADBUILDER_SERVICE } from "@queryeer/payloadbuilder-api";
+import { MONGODB_CATALOG_ID, mongoCatalogContribution, registerPayloadbuilderCatalog, resolveRuntimeProperties } from "./payloadbuilderCatalog.js";
 import { CONNECTIONS_SETTING_ID } from "./constants.js";
 import type { MongoConnection } from "./connections.js";
 
@@ -16,8 +17,8 @@ const connection = (connectionId: string, enabled = true): MongoConnection => ({
 function contextWith(payloadbuilderActive: boolean) {
   const registerContribution = vi.fn(() => ({ dispose: vi.fn() }));
   const context = {
-    isDependencyActive: (id: string) => payloadbuilderActive && id === PAYLOADBUILDER_PLUGIN_ID,
-    payloadbuilderCatalog: { registerContribution },
+    // Core gives the service only while payloadbuilder, an optional dependency, is active
+    services: { get: (key: string) => (payloadbuilderActive && key === PAYLOADBUILDER_SERVICE ? { catalogs: { registerContribution } } : undefined) },
     settings: { getValue: (id: string) => (id === CONNECTIONS_SETTING_ID ? [connection("c1")] : undefined) }
   } as unknown as PluginContext;
   return { context, registerContribution };

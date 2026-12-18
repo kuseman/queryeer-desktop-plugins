@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
-import type {
-  PayloadbuilderCatalogContribution,
-  PayloadbuilderCatalogPanelProps
+import {
+  PAYLOADBUILDER_SERVICE,
+  type PayloadbuilderCatalogContribution,
+  type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type MongoConnection } from "./connections.js";
 import { CONNECTIONS_SETTING_ID } from "./constants.js";
@@ -18,10 +19,7 @@ export const MONGODB_CATALOG_ID = "mongodb";
  * backend half (PayloadbuilderMongoCatalog) does the same on the backend. Files store `{ connectionId }`.
  */
 export function registerPayloadbuilderCatalog(context: PluginContext): Disposable | undefined {
-  if (!context.isDependencyActive(PAYLOADBUILDER_PLUGIN_ID)) {
-    return undefined;
-  }
-  return context.payloadbuilderCatalog.registerContribution(
+  return context.services.get(PAYLOADBUILDER_SERVICE)?.catalogs.registerContribution(
     mongoCatalogContribution(() => parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)))
   );
 }

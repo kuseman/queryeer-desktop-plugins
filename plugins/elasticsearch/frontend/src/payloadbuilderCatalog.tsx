@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
-import type {
-  PayloadbuilderCatalogContribution,
-  PayloadbuilderCatalogPanelProps
+import {
+  PAYLOADBUILDER_SERVICE,
+  type PayloadbuilderCatalogContribution,
+  type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type ElasticsearchConnection } from "./connections.js";
-import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, LIST_INDICES_TIMEOUT_MS, PAYLOADBUILDER_PLUGIN_ID } from "./constants.js";
+import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, LIST_INDICES_TIMEOUT_MS } from "./constants.js";
 
 /**
  * Offers the `elasticsearch` payloadbuilder catalog over this plugin's connections, when payloadbuilder is there. The
@@ -16,10 +17,7 @@ import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, 
  * comes from the plugin's own backend action, not from payloadbuilder.
  */
 export function registerPayloadbuilderCatalog(context: PluginContext, backend: PluginBackend): Disposable | undefined {
-  if (!context.isDependencyActive(PAYLOADBUILDER_PLUGIN_ID)) {
-    return undefined;
-  }
-  return context.payloadbuilderCatalog.registerContribution(
+  return context.services.get(PAYLOADBUILDER_SERVICE)?.catalogs.registerContribution(
     elasticsearchCatalogContribution(() => parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)), backend)
   );
 }

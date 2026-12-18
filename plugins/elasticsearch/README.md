@@ -1,6 +1,6 @@
 # Queryeer Elasticsearch Plugin
 
-Elasticsearch connections for Queryeer Desktop, and payloadbuilder's `elasticsearch` catalog over them. Plugin id `com.queryeer.elasticsearch`. Needs Queryeer 0.26: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`) and `settings.copySecrets`, 0.24 for running a query again with the right connection's credentials (below), and 0.26 for its entry on the welcome page.
+Elasticsearch connections for Queryeer Desktop, and payloadbuilder's `elasticsearch` catalog over them. Plugin id `com.queryeer.elasticsearch`. Needs Queryeer 0.27: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`) and `settings.copySecrets`, 0.24 for running a query again with the right connection's credentials (below), 0.26 for its entry on the welcome page, and 0.27 for payloadbuilder's catalog service (`PAYLOADBUILDER_SERVICE`).
 
 ## What it adds
 
@@ -40,6 +40,6 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 
 - **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.24.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-es`.
 - **Bundled:** the catalog and its libraries (httpclient5, Jackson, mustache). The plugin's own actions read Elasticsearch's answers with that Jackson.
-- **`@queryeer/api` 0.26 and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package.
+- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.27** from npm. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
+import { JDBC_SERVICE } from "@queryeer/jdbc-api";
 import {
   DIALECT_ID,
   LEGACY_PLAN_XML_OUTPUT_SETTING_ID,
@@ -18,10 +19,11 @@ type ExecutionContextProvider = (params: { fileId?: string; options?: { dialectO
 function createContext(values: Record<string, unknown> = {}, files: Record<string, { metadata?: Record<string, unknown> }> = {}) {
   const dispose = vi.fn();
   const registration = vi.fn(() => ({ dispose }));
+  const jdbc = { dialects: { registerDialect: vi.fn(() => ({ dispose })) }, treeActions: { registerTemplate: registration } };
   const context = {
     jdbcDrivers: { registerDriver: vi.fn() },
-    jdbcDialects: { registerDialect: vi.fn(() => ({ dispose })) },
-    jdbcTreeActions: { registerTemplate: registration },
+    jdbc,
+    services: { require: vi.fn((key: string) => (key === JDBC_SERVICE ? jdbc : undefined)) },
     symbolActions: { registerTemplate: vi.fn(() => ({ dispose })) },
     whenExpressions: { registerTemplates: vi.fn(() => ({ dispose })) },
     queryEngines: { registerExecutionContextProvider: vi.fn((_engineId: string, _provider: ExecutionContextProvider) => ({ dispose })) },
@@ -58,8 +60,8 @@ describe("sqlServerPlugin", () => {
 
     void sqlServerPlugin.activate(pluginContext);
 
-    expect(context.jdbcDialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
-    const treeActions = context.jdbcTreeActions.registerTemplate.mock.calls.map((call: unknown[]) => call[0] as { id: string; action: { when: string } });
+    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
+    const treeActions = context.jdbc.treeActions.registerTemplate.mock.calls.map((call: unknown[]) => call[0] as { id: string; action: { when: string } });
     expect(treeActions.map((template) => template.id)).toEqual([
       `${PLUGIN_ID}.treeAction.definitionToText`,
       `${PLUGIN_ID}.treeAction.definitionToNewQuery`,
