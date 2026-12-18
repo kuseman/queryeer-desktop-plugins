@@ -1,6 +1,6 @@
 # Queryeer MySQL and MariaDB Plugin
 
-A MySQL and MariaDB dialect for Queryeer Desktop's built-in JDBC query engine. Plugin id `com.queryeer.jdbc.mysql`; it depends on `queryengine.jdbc`.
+A MySQL and MariaDB dialect for Queryeer Desktop's built-in JDBC query engine. Plugin id `com.queryeer.jdbc.mysql`; it depends on `queryengine.jdbc` 0.27.0 or later, whose JDBC service (`JDBC_SERVICE`) it registers its tree actions with.
 
 ## What it adds
 
@@ -36,6 +36,6 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 | `npm run mysql:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `mysql:package` once first |
 | `npm run mysql:smoke` | Runs the end-to-end check in Queryeer's backend runner (`scripts/smoke-backend.mjs`). Set `QUERYEER_DESKTOP_DIR` if the core checkout is not at `../queryeer-desktop/development` |
 
-- **Versions it builds against:** the backend builds against `backend-api`, `backend-contract` and `backend-lib-queryengine-jdbc-foundation` at Queryeer 0.24.0 (`queryeer.backend.version` in `backend/pom.xml`), and the frontend against `@queryeer/api` and `@queryeer/jdbc-api` 0.24 from npm. The JDBC foundation is `provided`: Queryeer's built-in JDBC plugin supplies it at runtime.
+- **Versions it builds against:** the backend builds against `backend-api`, `backend-contract` and `backend-lib-queryengine-jdbc-foundation` at Queryeer 0.24.0 (`queryeer.backend.version` in `backend/pom.xml`), and the frontend against `@queryeer/api` and `@queryeer/jdbc-api` 0.27 from npm. The JDBC foundation is `provided`: Queryeer's built-in JDBC plugin supplies it at runtime.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **The changelog** is generated from the commits that touch `plugins/mysql`, as for the [MongoDB plugin](../mongodb/README.md#building), which also describes the development loop with `QUERYEER_DEV_PLUGINS`.

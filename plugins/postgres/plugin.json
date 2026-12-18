@@ -11,7 +11,7 @@
   "dependencies": [
     {
       "id": "queryengine.jdbc",
-      "version": ">=0.24.0 <1.0.0"
+      "version": ">=0.27.0 <1.0.0"
     },
     "queryengine.sql.parser"
   ],
@@ -28,6 +28,6 @@
   "frontend": {
     "entryModule": "./frontend/dist/index.js",
     "moduleFormat": "esm",
-    "apiVersion": ">=0.24.0 <1.0.0"
+    "apiVersion": ">=0.27.0 <1.0.0"
   }
 }

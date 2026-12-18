@@ -2,7 +2,7 @@ import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { WhenExpressionTemplate } from "@queryeer/api/commands/WhenExpressionTypes";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
-import type { JdbcManagedDriverContribution, TreeActionTemplateContribution } from "@queryeer/jdbc-api";
+import { JDBC_SERVICE, type JdbcManagedDriverContribution, type TreeActionTemplateContribution } from "@queryeer/jdbc-api";
 
 // The backend uses the same values (plugin.json, PostgresDialect.DIALECT_ID, PostgresDialectContributor.DRIVER_CLASS_NAME)
 export const PLUGIN_ID = "com.queryeer.jdbc.postgres";
@@ -74,10 +74,11 @@ export const postgresPlugin: ExternalPlugin = {
   },
 
   activate: (context) => {
+    const jdbc = context.services.require(JDBC_SERVICE);
     context.jdbcDrivers.registerDriver(POSTGRES_DRIVER);
     disposables = [
-      context.jdbcDialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
-      ...TREE_ACTION_TEMPLATES.map((template) => context.jdbcTreeActions.registerTemplate(template)),
+      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
+      ...TREE_ACTION_TEMPLATES.map((template) => jdbc.treeActions.registerTemplate(template)),
       ...SYMBOL_ACTION_TEMPLATES.map((template) => context.symbolActions.registerTemplate(template)),
       context.whenExpressions.registerTemplates(WHEN_EXPRESSION_TEMPLATES)
     ];

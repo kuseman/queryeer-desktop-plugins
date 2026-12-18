@@ -1,6 +1,6 @@
 # Queryeer PostgreSQL Plugin
 
-A PostgreSQL dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.postgres`; it depends on `queryengine.jdbc` 0.24.0 or later, the first Queryeer without a built-in PostgreSQL dialect, and on `queryengine.sql.parser`, which splits a script into statements.
+A PostgreSQL dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.postgres`; it depends on `queryengine.jdbc` 0.27.0 or later, whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in PostgreSQL dialect), and on `queryengine.sql.parser`, which splits a script into statements.
 
 ## What it adds
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
+import { JDBC_SERVICE } from "@queryeer/jdbc-api";
 import {
   DIALECT_ID,
   MARIADB_DRIVER,
@@ -13,9 +14,11 @@ import {
 
 function createContext() {
   const dispose = vi.fn();
+  const jdbc = { treeActions: { registerTemplate: vi.fn(() => ({ dispose })) } };
   const context = {
     jdbcDrivers: { registerDriver: vi.fn() },
-    jdbcTreeActions: { registerTemplate: vi.fn(() => ({ dispose })) },
+    jdbc,
+    services: { require: vi.fn((key: string) => (key === JDBC_SERVICE ? jdbc : undefined)) },
     symbolActions: { registerTemplate: vi.fn(() => ({ dispose })) },
     whenExpressions: { registerTemplates: vi.fn(() => ({ dispose })), registerVariables: vi.fn(() => ({ dispose })) }
   };
@@ -44,7 +47,7 @@ describe("mysqlPlugin", () => {
     void mysqlPlugin.activate(pluginContext);
 
     for (const template of TREE_ACTION_TEMPLATES) {
-      expect(context.jdbcTreeActions.registerTemplate).toHaveBeenCalledWith(template);
+      expect(context.jdbc.treeActions.registerTemplate).toHaveBeenCalledWith(template);
     }
     for (const template of SYMBOL_ACTION_TEMPLATES) {
       expect(context.symbolActions.registerTemplate).toHaveBeenCalledWith(template);
