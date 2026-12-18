@@ -19,7 +19,7 @@
   "backend": {
     "entrypointClass": "com.queryeer.plugin.mongodb.MongoBackendPlugin",
     "minJavaVersion": "25",
-    "apiVersion": ">=0.26.0 <1.0.0"
+    "apiVersion": ">=0.27.0 <1.0.0"
   },
   "frontend": {
     "entryModule": "./frontend/dist/index.js",
