@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import type { ComboboxProps } from "@queryeer/api/components/Combobox";
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
@@ -7,7 +8,7 @@ import {
   type PayloadbuilderCatalogContribution,
   type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
-import { connectionLabel, parseConnections, type ElasticsearchConnection } from "./connections.js";
+import { connectionLabel, parseConnections, unavailableConnectionLabel, type ElasticsearchConnection } from "./connections.js";
 import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, LIST_INDICES_TIMEOUT_MS } from "./constants.js";
 
 /**
@@ -18,11 +19,16 @@ import { ACTION_LIST_INDICES, CONNECTIONS_SETTING_ID, ELASTICSEARCH_CATALOG_ID, 
  */
 export function registerPayloadbuilderCatalog(context: PluginContext, backend: PluginBackend): Disposable | undefined {
   return context.services.get(PAYLOADBUILDER_SERVICE)?.catalogs.registerContribution(
-    elasticsearchCatalogContribution(() => parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)), backend)
+    elasticsearchCatalogContribution(() => parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)), backend, context.components.Combobox)
   );
 }
 
-export function elasticsearchCatalogContribution(connections: () => ElasticsearchConnection[], backend: PluginBackend): PayloadbuilderCatalogContribution {
+/** `Combobox` is Queryeer's (`context.components.Combobox`): its list isn't cut off by the catalog panel around it. */
+export function elasticsearchCatalogContribution(
+  connections: () => ElasticsearchConnection[],
+  backend: PluginBackend,
+  Combobox: ComponentType<ComboboxProps>
+): PayloadbuilderCatalogContribution {
   // Indices are the cluster's, not the file's: kept per connection, so they survive the panel unmounting when another
   // file is shown, and every file on the same connection sees the last reload
   const indexCache = new Map<string, string[]>();
@@ -35,7 +41,7 @@ export function elasticsearchCatalogContribution(connections: () => Elasticsearc
     filterPersistedProperties: (properties) => ({ connectionId: asText(properties.connectionId), index: asText(properties.index) }),
     resolveRuntimeProperties: (properties) => resolveRuntimeProperties(properties, connections()),
     renderPanel: (props) => (
-      <ElasticsearchCatalogPanel {...props} connections={connections().filter((connection) => connection.enabled)} backend={backend} indexCache={indexCache} />
+      <ElasticsearchCatalogPanel {...props} connections={connections()} backend={backend} indexCache={indexCache} Combobox={Combobox} />
     )
   };
 }
@@ -54,10 +60,18 @@ function ElasticsearchCatalogPanel({
   alias,
   properties,
   setProperty,
-  connections,
+  connections: allConnections,
   backend,
-  indexCache
-}: PayloadbuilderCatalogPanelProps & { connections: ElasticsearchConnection[]; backend: PluginBackend; indexCache: Map<string, string[]> }): JSX.Element {
+  indexCache,
+  Combobox
+}: PayloadbuilderCatalogPanelProps & {
+  connections: ElasticsearchConnection[];
+  backend: PluginBackend;
+  indexCache: Map<string, string[]>;
+  Combobox: ComponentType<ComboboxProps>;
+}): JSX.Element {
+  // Only enabled connections can be picked; a disabled one is named only when a file still has it
+  const connections = allConnections.filter((connection) => connection.enabled);
   const hasConfiguredConnectionProperty = Object.prototype.hasOwnProperty.call(properties, "connectionId");
   const configuredConnectionId = asText(properties.connectionId);
   const configuredConnection = connections.find((connection) => connection.connectionId === configuredConnectionId);
@@ -69,7 +83,6 @@ function ElasticsearchCatalogPanel({
   const [error, setError] = useState<string | undefined>();
   // A reload that a later one or a connection change overtook doesn't apply its answer
   const generation = useRef(0);
-  const listId = `com-queryeer-elasticsearch-catalog-indices-${alias}`;
 
   useEffect(() => {
     if (!hasConfiguredConnectionProperty && selectedConnectionId) {
@@ -115,14 +128,18 @@ function ElasticsearchCatalogPanel({
       <select
         id={`com-queryeer-elasticsearch-catalog-connection-${alias}`}
         className="payloadbuilder-catalog-select"
+        // The id of a connection that can't be used, as the picked option itself can't show a tooltip when closed
+        title={configuredConnectionId && !configuredConnection ? `Connection id ${configuredConnectionId}` : undefined}
         value={selectedConnectionId}
         disabled={connections.length === 0 || loading}
         onChange={(event) => setProperty("connectionId", event.currentTarget.value)}
       >
         <option value="">{connections.length === 0 ? "No Elasticsearch connections configured" : "Select connection"}</option>
         {configuredConnectionId && !configuredConnection && (
-          // E.g. a connection that was removed or disabled, or one of Queryeer's own that wasn't migrated
-          <option value={configuredConnectionId}>{configuredConnectionId} (unavailable)</option>
+          // Disabled, deleted, or from a file older than this plugin; it stays picked, so a query doesn't run on another one
+          <option value={configuredConnectionId} title={`Connection id ${configuredConnectionId}`}>
+            {unavailableConnectionLabel(allConnections.find((connection) => connection.connectionId === configuredConnectionId))}
+          </option>
         )}
         {connections.map((connection) => (
           <option key={connection.connectionId} value={connection.connectionId}>
@@ -134,14 +151,21 @@ function ElasticsearchCatalogPanel({
       <label className="payloadbuilder-catalog-label" htmlFor={`com-queryeer-elasticsearch-catalog-index-${alias}`}>
         Index (optional)
       </label>
-      <IndexCombobox
+      <IndexField
+        Combobox={Combobox}
         id={`com-queryeer-elasticsearch-catalog-index-${alias}`}
-        listId={listId}
         value={index}
         indices={indices}
+        // Fetched for this connection, even if the cluster has none: opening the list doesn't fetch again
+        listed={indexCache.has(selectedConnectionId)}
         loading={loading}
         canLoad={Boolean(configuredConnection)}
-        onLoad={() => void loadIndices()}
+        // Opening the list loads it once; after an error, Reload indices tries again
+        onLoad={() => {
+          if (!error) {
+            void loadIndices();
+          }
+        }}
         onChange={(next) => setProperty("index", next)}
       />
 
@@ -181,139 +205,71 @@ function isPattern(text: string): boolean {
 
 /**
  * Free-text index with suggestions. Unlike a native datalist, it matches a pattern as a wildcard (so `filebeat-*` lists
- * the filebeat indices instead of nothing), says how many indices a pattern covers, and the toggle loads the list when it
- * isn't loaded yet.
+ * the filebeat indices instead of nothing), says how many indices a pattern covers, and opening the list loads it when
+ * it isn't loaded yet.
  */
-function IndexCombobox({
+function IndexField({
+  Combobox,
   id,
-  listId,
   value,
   indices,
+  listed,
   loading,
   canLoad,
   onLoad,
   onChange
 }: {
+  Combobox: ComponentType<ComboboxProps>;
   id: string;
-  listId: string;
   value: string;
   indices: string[];
+  listed: boolean;
   loading: boolean;
   canLoad: boolean;
   onLoad: () => void;
   onChange: (value: string) => void;
 }): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
   const matches = matchIndices(indices, value);
-  const shown = matches.slice(0, MAX_SUGGESTIONS);
   const pattern = isPattern(value.trim());
   const loaded = indices.length > 0;
-
-  const choose = (name: string): void => {
-    onChange(name);
-    setOpen(false);
-    setActive(-1);
-  };
-
-  const toggle = (): void => {
-    if (!loaded && canLoad && !loading) {
-      onLoad();
-    }
-    setOpen((current) => !current);
-    setActive(-1);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setOpen(true);
-      setActive((current) => Math.min(current + 1, shown.length - 1));
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActive((current) => Math.max(current - 1, -1));
-    } else if (event.key === "Enter" && open && active >= 0 && active < shown.length) {
-      event.preventDefault();
-      choose(shown[active]);
-    } else if (event.key === "Escape" && open) {
-      event.preventDefault();
-      setOpen(false);
-      setActive(-1);
-    }
-  };
 
   let summary: string | undefined;
   if (loading && !loaded) {
     summary = "Loading indices…";
+  } else if (listed && !loaded) {
+    summary = "The cluster has no indices";
   } else if (!loaded) {
     summary = canLoad ? "Not loaded yet: use Reload indices" : "Select a connection to list indices";
   } else if (pattern) {
     summary = matches.length === 0 ? `${value.trim()} matches none of the ${indices.length} listed indices` : `${value.trim()} matches ${countLabel(matches.length)}`;
   } else if (matches.length === 0) {
     summary = `No index contains "${value.trim()}"`;
-  } else if (matches.length > shown.length) {
-    summary = `${matches.length} matching, first ${shown.length} shown`;
+  } else if (matches.length > MAX_SUGGESTIONS) {
+    summary = `${matches.length} matching, first ${MAX_SUGGESTIONS} shown`;
   }
 
   return (
-    <div className="qes-combobox">
-      <div className="qes-combobox-field">
-        <input
-          id={id}
-          className="payloadbuilder-catalog-input"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-          autoComplete="off"
-          value={value}
-          placeholder={loaded ? "Index, alias, data stream or pattern" : "orders, logs-*, or reload to list them"}
-          onChange={(event) => {
-            onChange(event.currentTarget.value);
-            setOpen(true);
-            setActive(-1);
-          }}
-          onKeyDown={onKeyDown}
-          onBlur={() => setOpen(false)}
-        />
-        <button
-          type="button"
-          className="qes-combobox-toggle"
-          aria-label="Show indices"
-          tabIndex={-1}
-          disabled={!loaded && !canLoad}
-          // Keeps the focus in the input, so its blur doesn't close the list first
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={toggle}
-        >
-          ▾
-        </button>
-      </div>
-      {pattern && loaded && !open && <div className="qes-combobox-hint">{summary}</div>}
-      {open && (
-        <div className="qes-combobox-popup">
-          {summary && <div className="qes-combobox-summary">{summary}</div>}
-          {shown.length > 0 && (
-            <ul id={listId} role="listbox" className="qes-combobox-list">
-              {shown.map((name, position) => (
-                <li
-                  key={name}
-                  id={`${listId}-${position}`}
-                  role="option"
-                  aria-selected={position === active}
-                  className={position === active ? "qes-combobox-option qes-combobox-option-active" : "qes-combobox-option"}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setActive(position)}
-                  onClick={() => choose(name)}
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+    <div>
+      <Combobox
+        id={id}
+        value={value}
+        onChange={onChange}
+        options={matches}
+        // Matched here, as a wildcard pattern
+        filter="none"
+        maxOptions={MAX_SUGGESTIONS}
+        summary={summary}
+        onOpen={() => {
+          if (!listed && canLoad && !loading) {
+            onLoad();
+          }
+        }}
+        placeholder={loaded ? "Index, alias, data stream or pattern" : "orders, logs-*, or reload to list them"}
+        toggleLabel="Show indices"
+        className="qes-index-field"
+        inputClassName="payloadbuilder-catalog-input"
+      />
+      {pattern && loaded && <div className="qes-index-hint">{summary}</div>}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import {
   type PayloadbuilderCatalogContribution,
   type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
-import { connectionLabel, parseConnections, type KafkaConnection } from "./connections.js";
+import { connectionLabel, parseConnections, unavailableConnectionLabel, type KafkaConnection } from "./connections.js";
 import { ACTION_LIST_TOPICS, CONNECTIONS_SETTING_ID, KAFKA_CATALOG_ID, LIST_TOPICS_TIMEOUT_MS } from "./constants.js";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
 
@@ -34,7 +34,7 @@ export function kafkaCatalogContribution(connections: () => KafkaConnection[], b
     filterPersistedProperties: (properties) => ({ connectionId: asText(properties.connectionId), topic: asText(properties.topic) }),
     resolveRuntimeProperties: (properties) => resolveRuntimeProperties(properties, connections()),
     renderPanel: (props) => (
-      <KafkaCatalogPanel {...props} connections={connections().filter((connection) => connection.enabled)} backend={backend} topicCache={topicCache} />
+      <KafkaCatalogPanel {...props} connections={connections()} backend={backend} topicCache={topicCache} />
     )
   };
 }
@@ -53,10 +53,12 @@ function KafkaCatalogPanel({
   alias,
   properties,
   setProperty,
-  connections,
+  connections: allConnections,
   backend,
   topicCache
 }: PayloadbuilderCatalogPanelProps & { connections: KafkaConnection[]; backend: PluginBackend; topicCache: Map<string, string[]> }): JSX.Element {
+  // Only enabled connections can be picked; a disabled one is named only when a file still has it
+  const connections = allConnections.filter((connection) => connection.enabled);
   const hasConfiguredConnectionProperty = Object.prototype.hasOwnProperty.call(properties, "connectionId");
   const configuredConnectionId = asText(properties.connectionId);
   const configuredConnection = connections.find((connection) => connection.connectionId === configuredConnectionId);
@@ -116,6 +118,8 @@ function KafkaCatalogPanel({
       <select
         id={`com-queryeer-kafka-catalog-connection-${alias}`}
         className="payloadbuilder-catalog-select"
+        // The id of a connection that can't be used, as the picked option itself can't show a tooltip when closed
+        title={configuredConnectionId && !configuredConnection ? `Connection id ${configuredConnectionId}` : undefined}
         value={selectedConnectionId}
         disabled={connections.length === 0 || loading}
         onChange={(event) => {
@@ -125,8 +129,10 @@ function KafkaCatalogPanel({
       >
         <option value="">{connections.length === 0 ? "No Kafka connections configured" : "Select connection"}</option>
         {configuredConnectionId && !configuredConnection && (
-          // E.g. a file from before this plugin, whose connection was one of Queryeer's own Kafka connections
-          <option value={configuredConnectionId}>{configuredConnectionId} (unavailable)</option>
+          // Disabled, deleted, or from a file older than this plugin; it stays picked, so a query doesn't run on another one
+          <option value={configuredConnectionId} title={`Connection id ${configuredConnectionId}`}>
+            {unavailableConnectionLabel(allConnections.find((connection) => connection.connectionId === configuredConnectionId))}
+          </option>
         )}
         {connections.map((connection) => (
           <option key={connection.connectionId} value={connection.connectionId}>

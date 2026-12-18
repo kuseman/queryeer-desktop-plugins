@@ -112,6 +112,14 @@ export function connectionLabel(connection: Pick<MongoConnection, "connectionId"
   return connection.title?.trim() || connection.hosts || connection.connectionId;
 }
 
+/**
+ * How a connection picker shows a file's connection that can't be used: a disabled one by its name, otherwise one that
+ * was deleted, or that a file kept from before this plugin, when Queryeer had its own connections with other ids.
+ */
+export function unavailableConnectionLabel(connection: Pick<MongoConnection, "connectionId" | "title" | "hosts"> | undefined): string {
+  return connection ? `${connectionLabel(connection)} (disabled)` : "Missing connection (deleted, or from before this plugin)";
+}
+
 /** `context.settings.copySecrets`: a deep copy of a value in which every `{ secretRef }` has its own vault entry. */
 export type CopySecrets = PluginContext["settings"]["copySecrets"];
 
