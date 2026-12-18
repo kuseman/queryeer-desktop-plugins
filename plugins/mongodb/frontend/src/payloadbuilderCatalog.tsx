@@ -6,7 +6,7 @@ import {
   type PayloadbuilderCatalogContribution,
   type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
-import { connectionLabel, parseConnections, type MongoConnection } from "./connections.js";
+import { connectionLabel, parseConnections, unavailableConnectionLabel, type MongoConnection } from "./connections.js";
 import { CONNECTIONS_SETTING_ID } from "./constants.js";
 
 /** The frontend plugin of Queryeer's payloadbuilder engine; an optional dependency of this plugin. */
@@ -33,7 +33,7 @@ export function mongoCatalogContribution(connections: () => MongoConnection[]): 
     order: 17,
     filterPersistedProperties: (properties) => ({ connectionId: asText(properties.connectionId) }),
     resolveRuntimeProperties: (properties) => resolveRuntimeProperties(properties, connections()),
-    renderPanel: (props) => <MongoCatalogPanel {...props} connections={connections().filter((connection) => connection.enabled)} />
+    renderPanel: (props) => <MongoCatalogPanel {...props} connections={connections()} />
   };
 }
 
@@ -50,8 +50,10 @@ function MongoCatalogPanel({
   alias,
   properties,
   setProperty,
-  connections
+  connections: allConnections
 }: PayloadbuilderCatalogPanelProps & { connections: MongoConnection[] }): JSX.Element {
+  // Only enabled connections can be picked; a disabled one is named only when a file still has it
+  const connections = allConnections.filter((connection) => connection.enabled);
   const hasConfiguredConnectionProperty = Object.prototype.hasOwnProperty.call(properties, "connectionId");
   const configuredConnectionId = asText(properties.connectionId);
   const configuredConnection = connections.find((connection) => connection.connectionId === configuredConnectionId);
@@ -72,14 +74,18 @@ function MongoCatalogPanel({
       <select
         id={`com-queryeer-mongodb-catalog-connection-${alias}`}
         className="payloadbuilder-catalog-select"
+        // The id of a connection that can't be used, as the picked option itself can't show a tooltip when closed
+        title={configuredConnectionId && !configuredConnection ? `Connection id ${configuredConnectionId}` : undefined}
         value={selectedConnectionId}
         disabled={connections.length === 0}
         onChange={(event) => setProperty("connectionId", event.currentTarget.value)}
       >
         <option value="">{connections.length === 0 ? "No MongoDB connections configured" : "Select connection"}</option>
         {configuredConnectionId && !configuredConnection && (
-          // E.g. a file from before this plugin, whose connection was one of Queryeer's own MongoDB connections
-          <option value={configuredConnectionId}>{configuredConnectionId} (unavailable)</option>
+          // Disabled, deleted, or from a file older than this plugin; it stays picked, so a query doesn't run on another one
+          <option value={configuredConnectionId} title={`Connection id ${configuredConnectionId}`}>
+            {unavailableConnectionLabel(allConnections.find((connection) => connection.connectionId === configuredConnectionId))}
+          </option>
         )}
         {connections.map((connection) => (
           <option key={connection.connectionId} value={connection.connectionId}>
