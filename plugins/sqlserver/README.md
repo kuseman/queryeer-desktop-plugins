@@ -1,6 +1,6 @@
 # Queryeer SQL Server Plugin
 
-A SQL Server dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlserver`; it depends on `queryengine.jdbc` 0.24.0 or later, the first Queryeer without a built-in SQL Server dialect.
+A SQL Server dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlserver`; it depends on `queryengine.jdbc` 0.27.0 or later, whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in SQL Server dialect).
 
 ## What it adds
 

@@ -1,6 +1,6 @@
 # Queryeer Kafka Plugin
 
-Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.26: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`), and 0.26 for its entry on the welcome page.
+Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.27: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`), 0.26 for its entry on the welcome page, and 0.27 for payloadbuilder's catalog service (`PAYLOADBUILDER_SERVICE`).
 
 ## What it adds
 
@@ -38,7 +38,7 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 
 - **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-kafka`.
 - **Bundled:** `kafka-clients` (`kafka.clients.version`, the version payloadbuilder's catalog is built with), the catalog and its libraries, and `avro` for Avro and schema-registry topics.
-- **`@queryeer/api` 0.26 and `@queryeer/payloadbuilder-api` 0.24** from npm. The catalog types come from the engine package.
+- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.27** from npm. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.
 - **A local Kafka to try it on:** `sh plugins/kafka/scripts/local-kafka.sh start`, then `seed` for the topics `orders` (3 partitions, keys and headers), `payments` and `customers`, and a consumer group `billing` part way into `orders`. `status` lists them, `stop` keeps the data, `rm` removes it. Connect with `localhost:9092` and `PLAINTEXT`.

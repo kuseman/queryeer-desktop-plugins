@@ -2,7 +2,7 @@ import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
 import type { WhenExpressionTemplate } from "@queryeer/api/commands/WhenExpressionTypes";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
-import type { JdbcManagedDriverContribution, TreeActionTemplateContribution } from "@queryeer/jdbc-api";
+import { JDBC_SERVICE, type JdbcManagedDriverContribution, type TreeActionTemplateContribution } from "@queryeer/jdbc-api";
 
 // The backend uses the same values (plugin.json, MySqlDialect.DIALECT_ID, MySqlDialect.DRIVER_CLASS_NAME).
 export const PLUGIN_ID = "com.queryeer.jdbc.mysql";
@@ -99,9 +99,10 @@ export const mysqlPlugin: ExternalPlugin = {
   },
 
   activate: (context) => {
+    const jdbc = context.services.require(JDBC_SERVICE);
     context.jdbcDrivers.registerDriver(MARIADB_DRIVER);
     disposables = [
-      ...TREE_ACTION_TEMPLATES.map((template) => context.jdbcTreeActions.registerTemplate(template)),
+      ...TREE_ACTION_TEMPLATES.map((template) => jdbc.treeActions.registerTemplate(template)),
       ...SYMBOL_ACTION_TEMPLATES.map((template) => context.symbolActions.registerTemplate(template)),
       context.whenExpressions.registerTemplates(WHEN_EXPRESSION_TEMPLATES)
     ];

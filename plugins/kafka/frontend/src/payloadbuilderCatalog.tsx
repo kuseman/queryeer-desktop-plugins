@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
-import type {
-  PayloadbuilderCatalogContribution,
-  PayloadbuilderCatalogPanelProps
+import {
+  PAYLOADBUILDER_SERVICE,
+  type PayloadbuilderCatalogContribution,
+  type PayloadbuilderCatalogPanelProps
 } from "@queryeer/payloadbuilder-api";
 import { connectionLabel, parseConnections, type KafkaConnection } from "./connections.js";
-import { ACTION_LIST_TOPICS, CONNECTIONS_SETTING_ID, KAFKA_CATALOG_ID, LIST_TOPICS_TIMEOUT_MS, PAYLOADBUILDER_PLUGIN_ID } from "./constants.js";
+import { ACTION_LIST_TOPICS, CONNECTIONS_SETTING_ID, KAFKA_CATALOG_ID, LIST_TOPICS_TIMEOUT_MS } from "./constants.js";
 import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
 
 /**
@@ -15,10 +16,7 @@ import type { PluginBackend } from "@queryeer/api/plugin/PluginBackend";
  * list comes from the plugin's own backend action, not from payloadbuilder.
  */
 export function registerPayloadbuilderCatalog(context: PluginContext, backend: PluginBackend): Disposable | undefined {
-  if (!context.isDependencyActive(PAYLOADBUILDER_PLUGIN_ID)) {
-    return undefined;
-  }
-  return context.payloadbuilderCatalog.registerContribution(
+  return context.services.get(PAYLOADBUILDER_SERVICE)?.catalogs.registerContribution(
     kafkaCatalogContribution(() => parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)), backend)
   );
 }
