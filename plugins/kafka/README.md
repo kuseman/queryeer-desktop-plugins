@@ -11,7 +11,7 @@ Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog ove
   - passwords and JAAS configurations are kept in the Queryeer vault, never in settings;
   - **Test connection** asks the cluster for its id and brokers, also for a connection that isn't saved yet.
 - **"Add a Kafka Connection..."** in the welcome page's Connect section (Queryeer 0.26) while there are no connections; it opens the connection settings.
-- **The `kafka` payloadbuilder catalog**, when payloadbuilder is installed (an optional dependency). It replaces Queryeer's built-in one (since Queryeer 0.24 it is the only one), so files that use the `kafka` catalog keep working after picking one of the plugin's connections.
+- **The `kafka` payloadbuilder catalog**, when payloadbuilder is installed (an optional dependency). It replaces Queryeer's built-in one (since Queryeer 0.24 it is the only one), so files that use the `kafka` catalog keep working after picking one of the plugin's connections. Its table options, such as `mode`, `start` and `format` in `WITH (...)`, are completed with their values and hovered (Queryeer 0.27, payloadbuilder 1.19).
   - The catalog panel picks the connection and, optionally, a topic. **Reload topics** lists the cluster's topics.
   - Tables: `kafka#topic.<name>` (or `kafka#topic` with the panel's topic), `kafka#metadata.topics`, `kafka#metadata.partitions` and the other tables of payloadbuilder's kafka catalog.
   - Table completion and hover come from the catalog's system tables.
@@ -36,7 +36,7 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 | `npm run kafka:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.kafka-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.kafka-<version>/` |
 | `npm run kafka:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `kafka:package` once first |
 
-- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.23.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` for the bundled `payloadbuilder-catalog-kafka`.
+- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.27.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` (1.19.0) for the bundled `payloadbuilder-catalog-kafka`. A 1.19 catalog needs Queryeer 0.27's payloadbuilder: it reads its table options (`WITH (mode = …)`) through API classes that 0.26 doesn't have.
 - **Bundled:** `kafka-clients` (`kafka.clients.version`, the version payloadbuilder's catalog is built with), the catalog and its libraries, and `avro` for Avro and schema-registry topics.
 - **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.27** from npm. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
