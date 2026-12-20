@@ -1,28 +1,47 @@
 name: Create Plugin Release
 
-# Step 1 of 2: sets a plugin's version, commits it and pushes the tag <plugin>/v<version>.
-# The tag push starts release-plugin.yml, which builds, tests and publishes that plugin.
+# Step 1 of 2: for each ticked plugin, sets its version, commits it and pushes the tag <plugin>/v<version>.
+# Each tag push starts release-plugin.yml, which builds, tests and publishes that plugin.
 #
 # The version stays at the last release between releases (no -SNAPSHOT): only the ZIP is published, not Maven
 # artifacts, and the changelog lists newer commits as the next version.
+#
+# A dispatch form has no multi-select, so each plugin is a checkbox. A new plugin gets one here, in PLUGINS below
+# and in release-plugin.yml's choices.
 
 on:
   workflow_dispatch:
     inputs:
-      plugin:
-        description: Plugin to release (its folder under plugins/)
-        required: true
-        type: choice
-        options:
-          - elasticsearch
-          - kafka
-          - mongodb
-          - mysql
-          - postgres
-          - sqlserver
-          - sqlite
+      elasticsearch:
+        description: elasticsearch
+        type: boolean
+        default: false
+      kafka:
+        description: kafka
+        type: boolean
+        default: false
+      mongodb:
+        description: mongodb
+        type: boolean
+        default: false
+      mysql:
+        description: mysql
+        type: boolean
+        default: false
+      postgres:
+        description: postgres
+        type: boolean
+        default: false
+      sqlserver:
+        description: sqlserver
+        type: boolean
+        default: false
+      sqlite:
+        description: sqlite
+        type: boolean
+        default: false
       increment:
-        description: Version component to increment (ignored for a plugin's first release, which uses plugin.json's version)
+        description: Version component to increment, for every ticked plugin (ignored for a plugin's first release, which uses plugin.json's version)
         required: true
         default: minor
         type: choice
@@ -41,7 +60,7 @@ permissions:
 
 jobs:
   create-release:
-    name: Create ${{ inputs.plugin }} release tag
+    name: Create release tags
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -54,7 +73,7 @@ jobs:
           echo "::error::Releases are created from ${DEFAULT_BRANCH} only, not ${GITHUB_REF_NAME}."
           exit 1
 
-      # RELEASE_TOKEN: pushes to the protected default branch, and its tag push starts release-plugin.yml
+      # RELEASE_TOKEN: pushes to the protected default branch, and its tag pushes start release-plugin.yml
       # (a push made with the default GITHUB_TOKEN starts no workflows)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,60 +91,87 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
 
-      - name: Compute version
-        id: version
+      - name: Selected plugins
+        id: selected
         env:
-          PLUGIN: ${{ inputs.plugin }}
-          INCREMENT: ${{ inputs.increment }}
+          PLUGINS: >-
+            elasticsearch=${{ inputs.elasticsearch }}
+            kafka=${{ inputs.kafka }}
+            mongodb=${{ inputs.mongodb }}
+            mysql=${{ inputs.mysql }}
+            postgres=${{ inputs.postgres }}
+            sqlserver=${{ inputs.sqlserver }}
+            sqlite=${{ inputs.sqlite }}
         run: |
-          CURRENT=$(node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}")
-          # Plain x.y.z release tags only: a prerelease tag is not a base to increment from
-          LATEST_TAG=$(git tag -l "${PLUGIN}/v*" --sort=-version:refname | grep -E "^${PLUGIN}/v[0-9]+\.[0-9]+\.[0-9]+$" | head -1 || true)
-
-          if [ -z "$LATEST_TAG" ]; then
-            VERSION="$CURRENT"
-            echo "::notice::First ${PLUGIN} release: using plugin.json's version ${VERSION} (increment ignored)."
-          else
-            IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST_TAG#"${PLUGIN}"/v}"
-            case "$INCREMENT" in
-              major) VERSION="$((MAJOR + 1)).0.0" ;;
-              patch) VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
-              *)     VERSION="${MAJOR}.$((MINOR + 1)).0" ;;
-            esac
-          fi
-
-          TAG="${PLUGIN}/v${VERSION}"
-          if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
-            echo "::error::Tag ${TAG} already exists."
+          SELECTED=""
+          for ENTRY in $PLUGINS; do
+            if [ "${ENTRY#*=}" = "true" ]; then
+              SELECTED="${SELECTED} ${ENTRY%%=*}"
+            fi
+          done
+          SELECTED="${SELECTED# }"
+          if [ -z "$SELECTED" ]; then
+            echo "::error::Tick at least one plugin to release."
             exit 1
           fi
-          echo "Releasing ${PLUGIN} ${VERSION} (latest tag: ${LATEST_TAG:-none}, current version: ${CURRENT})"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Releasing: ${SELECTED}"
+          echo "plugins=${SELECTED}" >> "$GITHUB_OUTPUT"
 
-      - name: Set version
-        run: node shared/scripts/plugin-version.mjs "plugins/${{ inputs.plugin }}" --set "${{ steps.version.outputs.version }}"
-
-      # The first release usually has nothing to commit: plugin.json already holds its version.
-      # The changelog skips release commits.
-      - name: Commit and tag
+      # Every version is computed and checked before anything is committed, so one existing tag stops the whole run.
+      # Then one release commit and one tag per plugin, as a single-plugin release has them.
+      - name: Set versions, commit and tag
         env:
-          PLUGIN: ${{ inputs.plugin }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
+          PLUGINS: ${{ steps.selected.outputs.plugins }}
+          INCREMENT: ${{ inputs.increment }}
         run: |
-          git add "plugins/${PLUGIN}" package-lock.json
-          if git diff --cached --quiet; then
-            echo "Version is already ${VERSION}; tagging the current commit."
-          else
-            git commit -m "release(${PLUGIN}): v${VERSION}"
-          fi
-          git tag "${TAG}"
+          : > "$RUNNER_TEMP/releases"
+          for PLUGIN in $PLUGINS; do
+            CURRENT=$(node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}")
+            # Plain x.y.z release tags only: a prerelease tag is not a base to increment from
+            LATEST_TAG=$(git tag -l "${PLUGIN}/v*" --sort=-version:refname | grep -E "^${PLUGIN}/v[0-9]+\.[0-9]+\.[0-9]+$" | head -1 || true)
 
+            if [ -z "$LATEST_TAG" ]; then
+              VERSION="$CURRENT"
+              echo "::notice::First ${PLUGIN} release: using plugin.json's version ${VERSION} (increment ignored)."
+            else
+              IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST_TAG#"${PLUGIN}"/v}"
+              case "$INCREMENT" in
+                major) VERSION="$((MAJOR + 1)).0.0" ;;
+                patch) VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+                *)     VERSION="${MAJOR}.$((MINOR + 1)).0" ;;
+              esac
+              if [ -z "$(git log --format=%H -1 "${LATEST_TAG}..HEAD" -- "plugins/${PLUGIN}")" ]; then
+                echo "::warning::${PLUGIN} has no commits since ${LATEST_TAG}."
+              fi
+            fi
+
+            TAG="${PLUGIN}/v${VERSION}"
+            if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
+              echo "::error::Tag ${TAG} already exists."
+              exit 1
+            fi
+            echo "${PLUGIN} ${VERSION} (latest tag: ${LATEST_TAG:-none}, current version: ${CURRENT})"
+            echo "${PLUGIN} ${VERSION}" >> "$RUNNER_TEMP/releases"
+          done
+
+          # The first release usually has nothing to commit: plugin.json already holds its version.
+          # The changelog skips release commits, and CI skips pushes whose last commit is one.
+          while read -r PLUGIN VERSION; do
+            node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}" --set "${VERSION}"
+            git add "plugins/${PLUGIN}" package-lock.json
+            if git diff --cached --quiet; then
+              echo "${PLUGIN}: version is already ${VERSION}; tagging the current commit."
+            else
+              git commit -m "release(${PLUGIN}): v${VERSION}"
+            fi
+            git tag "${PLUGIN}/v${VERSION}"
+          done < "$RUNNER_TEMP/releases"
+
+      # One push per tag: GitHub starts no workflows for tags when more than three are pushed at once
       - name: Push
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
         run: |
           git push origin "HEAD:${GITHUB_REF_NAME}"
-          git push origin "${TAG}"
-          echo "Pushed ${TAG}. release-plugin.yml builds and publishes it." >> "$GITHUB_STEP_SUMMARY"
+          while read -r PLUGIN VERSION; do
+            git push origin "${PLUGIN}/v${VERSION}"
+            echo "Pushed ${PLUGIN}/v${VERSION}. release-plugin.yml builds and publishes it." >> "$GITHUB_STEP_SUMMARY"
+          done < "$RUNNER_TEMP/releases"
