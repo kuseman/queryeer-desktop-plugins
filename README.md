@@ -54,14 +54,15 @@ The vendored schema in `shared/schema/` must be refreshed whenever Queryeer chan
 - **CI:** one workflow per plugin, filtered by path, so a change under `plugins/mongodb/**` builds and tests only MongoDB ([mongodb.yml](.github/workflows/mongodb.yml), and likewise [mysql.yml](.github/workflows/mysql.yml), [sqlite.yml](.github/workflows/sqlite.yml), [postgres.yml](.github/workflows/postgres.yml), [sqlserver.yml](.github/workflows/sqlserver.yml), [kafka.yml](.github/workflows/kafka.yml) and [elasticsearch.yml](.github/workflows/elasticsearch.yml)).
   - **Each holds only its triggers** and calls the shared build, [plugin.yml](.github/workflows/plugin.yml): typecheck, unit tests, Testcontainers tests where the plugin has them (not SQLite), package and verify; the ZIP is uploaded as a build artifact.
   - **Setup is shared** by that build and the release ([setup-build](.github/actions/setup-build/action.yml)): Java, Node, the Maven repository and wrapper caches, and `npm ci`.
-  - **A new plugin** gets a copy of one of these workflows with its folder name, and its line in the plugin choices of `create-plugin-release.yml` and `release-plugin.yml`.
+  - **A new plugin** gets a copy of one of these workflows with its folder name, a checkbox (an input and its line in `PLUGINS`) in `create-plugin-release.yml`, and its line in the plugin choices of `release-plugin.yml`.
   - A tag push builds only the tagged plugin (see Releasing below).
   - The plugin API comes from npm (`@queryeer/api`) and Maven Central (`backend-api`, `backend-contract`), so CI needs no Queryeer Desktop checkout.
 - **Releasing** works like Queryeer Desktop's, in two steps:
   1. **Create Plugin Release** ([create-plugin-release.yml](.github/workflows/create-plugin-release.yml), run by hand on `master`):
-     - you pick the plugin and the version increment (minor, patch or major)
-     - it sets the version in `plugin.json`, the backend `pom.xml` and the frontend `package.json` ([plugin-version.mjs](shared/scripts/plugin-version.mjs))
-     - it commits `release(<plugin>): v<version>` and pushes the tag `<plugin>/v<version>`
+     - you tick one or more plugins and pick one version increment for all of them (minor, patch or major)
+     - for each, it sets the version in `plugin.json`, the backend `pom.xml` and the frontend `package.json` ([plugin-version.mjs](shared/scripts/plugin-version.mjs)), commits `release(<plugin>): v<version>` and tags `<plugin>/v<version>`
+     - it checks every version first, so a tag that already exists stops the run before anything is committed; a ticked plugin with no commits since its last release gets a warning
+     - it pushes the commits, then each tag on its own (GitHub starts no workflows when more than three tags are pushed at once), so each plugin gets its own Release Plugin run
      - A plugin's first release uses the version already in its `plugin.json`.
      - There is no `-SNAPSHOT` in between releases: the version stays at the last release, and the changelog lists newer commits as the next one. That holds only while releases publish nothing but the ZIP. A plugin that starts publishing to Maven needs core's "prepare for next development iteration" step for its `pom.xml`, so builds between releases never carry a version that is already published.
   2. **Release Plugin** ([release-plugin.yml](.github/workflows/release-plugin.yml), started by the tag):
