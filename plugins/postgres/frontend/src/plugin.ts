@@ -70,7 +70,7 @@ let disposables: Disposable[] = [];
 export const postgresPlugin: ExternalPlugin = {
   manifest: {
     kind: "feature",
-    dependencies: ["core.queryengine.jdbc"]
+    dependencies: ["queryengine.jdbc"]
   },
 
   activate: (context) => {

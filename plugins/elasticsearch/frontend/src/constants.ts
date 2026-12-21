@@ -20,7 +20,7 @@ export const LIST_INDICES_TIMEOUT_MS = 125_000;
 export const TEST_CONNECTION_TIMEOUT_MS = 45_000;
 
 /** The frontend plugin of Queryeer's payloadbuilder engine; a dependency of this plugin. */
-export const PAYLOADBUILDER_PLUGIN_ID = "core.queryengine.payloadbuilder";
+export const PAYLOADBUILDER_PLUGIN_ID = "queryengine.payloadbuilder";
 /** The same id as Queryeer's built-in catalog, so files that use it keep working; this one replaces it. */
 export const ELASTICSEARCH_CATALOG_ID = "elasticsearch";
 

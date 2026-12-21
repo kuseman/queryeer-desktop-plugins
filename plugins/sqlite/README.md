@@ -1,6 +1,6 @@
 # Queryeer SQLite Plugin
 
-A SQLite dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlite`; it depends on `queryengine.jdbc` 0.24.0 or later, the first Queryeer without a built-in SQLite dialect.
+A SQLite dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlite`; it depends on `queryengine.jdbc` 0.28.0 or later (the JDBC Query Engine plugin, so Queryeer 0.29 or later); 0.24.0 was the first Queryeer without a built-in SQLite dialect.
 
 ## What it adds
 
@@ -26,6 +26,6 @@ From the repository root (requires Java 25 and Node 20+; the tests need no Docke
 | `npm run sqlite:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.jdbc.sqlite-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.jdbc.sqlite-<version>/` |
 | `npm run sqlite:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `sqlite:package` once first |
 
-- **Versions it builds against:** as the [MySQL plugin](../mysql/README.md#building): `backend-api`, `backend-contract` and the `provided` JDBC foundation at Queryeer 0.24.0 (`queryeer.backend.version` in `backend/pom.xml`). The driver is a test dependency only (`sqlite.jdbc.version` in `backend/pom.xml`).
+- **Versions it builds against:** as the [MySQL plugin](../mysql/README.md#building): `backend-api`, `backend-contract` and the `provided` JDBC foundation at 0.28.0 (`queryeer.backend.version` in `backend/pom.xml`). The driver is a test dependency only (`sqlite.jdbc.version` in `backend/pom.xml`).
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **The changelog** is generated from the commits that touch `plugins/sqlite`, as for the [MongoDB plugin](../mongodb/README.md#building), which also describes the development loop with `QUERYEER_DEV_PLUGINS`.

@@ -197,7 +197,7 @@ let disposables: Disposable[] = [];
 export const sqlServerPlugin: ExternalPlugin = {
   manifest: {
     kind: "feature",
-    dependencies: ["core.queryengine.jdbc"]
+    dependencies: ["queryengine.jdbc"]
   },
 
   activate: (context) => {

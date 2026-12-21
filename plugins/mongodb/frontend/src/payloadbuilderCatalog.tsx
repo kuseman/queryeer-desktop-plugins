@@ -10,7 +10,7 @@ import { connectionLabel, parseConnections, unavailableConnectionLabel, type Mon
 import { CONNECTIONS_SETTING_ID } from "./constants.js";
 
 /** The frontend plugin of Queryeer's payloadbuilder engine; an optional dependency of this plugin. */
-export const PAYLOADBUILDER_PLUGIN_ID = "core.queryengine.payloadbuilder";
+export const PAYLOADBUILDER_PLUGIN_ID = "queryengine.payloadbuilder";
 /** The same id as Queryeer's built-in catalog, so files that use it keep working; this one replaces it. */
 export const MONGODB_CATALOG_ID = "mongodb";
 
