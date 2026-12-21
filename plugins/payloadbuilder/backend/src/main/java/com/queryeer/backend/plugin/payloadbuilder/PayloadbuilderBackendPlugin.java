@@ -1,6 +1,8 @@
 package com.queryeer.backend.plugin.payloadbuilder;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
@@ -40,11 +42,41 @@ public final class PayloadbuilderBackendPlugin implements BackendPlugin
         context.logger()
                 .info("Activated payloadbuilder backend plugin");
 
-        String plbChangeLog = getPayloadbuilderChangeLog();
-        if (plbChangeLog != null)
+        String changelog = changelog(changelog(), getPayloadbuilderChangeLog());
+        if (changelog != null)
         {
             context.changelogs()
-                    .registerChangelog(descriptor.id(), plbChangeLog);
+                    .registerChangelog(descriptor.id(), changelog);
+        }
+    }
+
+    /** The plugin's own changelog, then the payloadbuilder library's under a heading of its own; either may be missing. */
+    static String changelog(String plugin, String library)
+    {
+        if (library == null
+                || library.isBlank())
+        {
+            return plugin;
+        }
+        // The library's file starts with a bare "Changelog" line above its "## [vX.Y.Z]" sections
+        String sections = library.strip()
+                .replaceFirst("^Changelog\\s*", "");
+        String libraryPart = "# Payloadbuilder Library Changelog\n\n" + sections + "\n";
+        return plugin != null ? plugin.stripTrailing() + "\n\n" + libraryPart
+                : libraryPart;
+    }
+
+    /** The plugin's CHANGELOG.md, generated from git history by the build (pom.xml), or null when it is missing. */
+    static String changelog()
+    {
+        try (InputStream stream = PayloadbuilderBackendPlugin.class.getResourceAsStream("CHANGELOG.md"))
+        {
+            return stream != null ? new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    : null;
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException(e);
         }
     }
 
