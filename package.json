@@ -70,7 +70,8 @@
     "sqlserver:dev": "node shared/scripts/dev-frontend.mjs plugins/sqlserver",
     "sqlserver:verify": "node shared/scripts/verify-package.mjs plugins/sqlserver --expect-jar queryeer-jdbc-sqlserver-plugin-",
     "catalog:generate": "node shared/scripts/generate-catalog.mjs",
-    "catalog:test": "node --test shared/scripts/catalog.test.mjs shared/scripts/catalog-signature.test.mjs"
+    "catalog:test": "node --test shared/scripts/catalog.test.mjs shared/scripts/catalog-signature.test.mjs",
+    "release:test": "node --test shared/scripts/plugin-apis.test.mjs shared/scripts/maven-central-state.test.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1"

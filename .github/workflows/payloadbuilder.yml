@@ -1,0 +1,43 @@
+name: Payloadbuilder plugin
+
+# Builds and tests only when the payloadbuilder engine plugin or its APIs, or something it is built with, changes (the other engines' modules it builds
+# with -am included).
+# The build is plugin.yml, shared by every plugin. Its tests: frontend typecheck and unit tests, then backend unit tests.
+# Pushes run on master only: a branch with an open pull request is tested by the pull_request run,
+# and a branch without one can be run by hand (workflow_dispatch)
+on:
+  push:
+    branches:
+      - master
+    paths: &paths
+      - "plugins/payloadbuilder/**"
+      - "plugins/sql-parser/**"
+      - "plugins/jdbc/foundation/**"
+      - "shared/**"
+      - "pom.xml"
+      - "mvnw"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/payloadbuilder.yml"
+      - ".github/workflows/plugin.yml"
+      - ".github/actions/setup-build/**"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only by default; a job that needs more asks for it
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Payloadbuilder plugin
+    uses: ./.github/workflows/plugin.yml
+    with:
+      plugin: payloadbuilder

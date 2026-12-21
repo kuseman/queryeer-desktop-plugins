@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
 
     <!--
@@ -14,6 +15,37 @@
     <version>0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>Queryeer Desktop Plugins</name>
+    <description>Plugins for Queryeer Desktop, and the engine APIs they build on</description>
+
+    <!--
+        What Maven Central requires of the published APIs (plugin-apis.mjs). Inherited, and kept in their flattened
+        POMs; the url and scm as they are here (no module path appended: that's no page in the repository)
+    -->
+    <url>https://github.com/kuseman/queryeer-desktop-plugins</url>
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <name>Marcus Henriksson</name>
+            <email>kuseman80@gmail.com</email>
+            <url>https://github.com/kuseman</url>
+        </developer>
+    </developers>
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+        <url>https://github.com/kuseman/queryeer-desktop-plugins</url>
+        <connection>scm:git:git@github.com:kuseman/queryeer-desktop-plugins.git</connection>
+        <developerConnection>scm:git:git@github.com:kuseman/queryeer-desktop-plugins.git</developerConnection>
+        <tag>HEAD</tag>
+    </scm>
+    <issueManagement>
+        <url>https://github.com/kuseman/queryeer-desktop-plugins/issues</url>
+        <system>GitHub Issues</system>
+    </issueManagement>
 
     <!--
         Unreleased Queryeer and payloadbuilder versions (-SNAPSHOT), published by their snapshot workflows. A plugin
@@ -138,4 +170,162 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <!--
+            Publishing a plugin's APIs to Maven Central (release-plugin.yml, -DperformRelease=true with -pl on the API
+            modules only; the plugin JARs ship in their ZIPs). Like Queryeer Desktop's release profile, plus:
+            - flattened POMs: this parent is never published (0-SNAPSHOT), so the published POM can't name it
+            - no -SNAPSHOT dependencies in what is published
+        -->
+        <profile>
+            <id>release</id>
+            <activation>
+                <property>
+                    <name>performRelease</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>no-snapshot-dependencies</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseDeps>
+                                            <!-- The 0-SNAPSHOT parent is build plumbing: the flattened POM doesn't name it -->
+                                            <failWhenParentIsSnapshot>false</failWhenParentIsSnapshot>
+                                            <message>A published API can't depend on a -SNAPSHOT: release against published versions.</message>
+                                        </requireReleaseDeps>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>flatten-maven-plugin</artifactId>
+                        <version>1.7.0</version>
+                        <configuration>
+                            <!-- Keeps what Central requires (name, description, url, licenses, developers, scm), drops the parent -->
+                            <flattenMode>ossrh</flattenMode>
+                            <updatePomFile>true</updatePomFile>
+                            <pomElements>
+                                <!-- The snapshot repository is for building here, not for users of the API -->
+                                <repositories>remove</repositories>
+                            </pomElements>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>flatten</id>
+                                <phase>process-resources</phase>
+                                <goals>
+                                    <goal>flatten</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>flatten-clean</id>
+                                <phase>clean</phase>
+                                <goals>
+                                    <goal>clean</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <archive>
+                                <manifest>
+                                    <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+                                </manifest>
+                            </archive>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>3.12.0</version>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                                <configuration>
+                                    <additionalOptions>-Xdoclint:all -Xdoclint:-missing</additionalOptions>
+                                    <additionalJOptions>
+                                        <additionalJOption>-Xdoclint:all</additionalJOption>
+                                        <additionalJOption>-Xdoclint:-missing</additionalJOption>
+                                    </additionalJOptions>
+                                    <failOnError>false</failOnError>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <version>3.3.1</version>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>3.2.8</version>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <passphraseEnvName>GPG_PASSPHRASE</passphraseEnvName>
+                                    <!-- So gpg doesn't try the pinentry programs -->
+                                    <gpgArguments>
+                                        <arg>--pinentry-mode</arg>
+                                        <arg>loopback</arg>
+                                    </gpgArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.10.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <!-- "central": the server id release-plugin.yml gives the credentials (setup-java server-id) -->
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>uploaded</waitUntil>
+                            <deploymentName>Queryeer Desktop Plugins</deploymentName>
+                            <!-- Only MD5 and SHA1 (what Central requires): more checksum files count towards the publishing limits -->
+                            <checksums>required</checksums>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

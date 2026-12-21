@@ -16,8 +16,11 @@
     <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
     <version>0.28.0</version>
     <name>Queryeer Payloadbuilder Foundation</name>
+    <description>The API of the Queryeer Desktop payloadbuilder engine for catalog plugins</description>
 
     <properties>
+        <!-- Published to Maven Central with the plugin's release when it changed (shared/scripts/plugin-apis.mjs) -->
+        <queryeer.publish>true</queryeer.publish>
         <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
         <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
         <payloadbuilder.version>1.19.0</payloadbuilder.version>

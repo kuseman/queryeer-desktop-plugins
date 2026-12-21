@@ -1,0 +1,215 @@
+name: Recover Maven Release
+run-name: Recover Maven ${{ inputs.plugin }} ${{ inputs.release_version }} from ${{ inputs.deployment_id || 'no deployment' }}
+
+# Queryeer Desktop's recover-maven-release.yml, for a plugin's APIs (release-plugin.yml's Publish Maven Central job).
+# When a release run's Maven upload failed or its state is unknown: checks Maven Central, follows the original Central
+# deployment (publishing it once validated), and re-uploads from the tag only when nothing reached Central.
+# Then re-run the failed jobs of the original Release Plugin run: its Maven job finds the APIs on Central and skips
+# the upload, and the GitHub Release and the catalog follow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin whose APIs to verify or recover (its folder under plugins/)
+        required: true
+        type: choice
+        options:
+          - sql-parser
+          - payloadbuilder
+          - jdbc
+      release_version:
+        description: The plugin's release version (its tag is <plugin>/v<version>)
+        required: true
+        type: string
+      deployment_id:
+        description: Central deployment ID from the original release run (leave empty if the release run never reached the Maven upload)
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: recover-maven-${{ inputs.plugin }}-${{ inputs.release_version }}
+  cancel-in-progress: false
+
+# Read-only by default; a job that needs more asks for it
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    name: Verify or Recover Maven Release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    env:
+      TAG: ${{ inputs.plugin }}/v${{ inputs.release_version }}
+      RELEASE_VERSION: ${{ inputs.release_version }}
+    steps:
+      # Everything from the tag, history included: which APIs the release published depends on its previous tag
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.plugin }}/v${{ inputs.release_version }}
+          fetch-depth: 0
+
+      - name: Validate version
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+        run: node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}" --expect "$RELEASE_VERSION"
+
+      # As the release run computed them: since the latest tag with a GitHub Release
+      - name: APIs of the release
+        id: apis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          RELEASED_TAGS=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' | tr '\n' ' ')
+          export RELEASED_TAGS
+          node shared/scripts/plugin-apis.mjs "plugins/${PLUGIN}" --changed "$TAG"
+          if [ -z "$(sed -n 's/^maven_modules=//p' "$GITHUB_OUTPUT")" ]; then
+            echo "::notice::${TAG} published no Maven APIs: nothing to recover."
+          fi
+
+      - name: Check Maven Central release state
+        if: steps.apis.outputs.maven_modules != ''
+        id: central-release
+        env:
+          ARTIFACTS: ${{ steps.apis.outputs.maven_artifacts }}
+        run: node shared/scripts/maven-central-state.mjs "$RELEASE_VERSION" $ARTIFACTS
+
+      - name: Confirm no release run uploaded to Central
+        if: steps.central-release.outputs.state == 'missing' && inputs.deployment_id == ''
+        id: no-deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUNS=$(gh api --method GET --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows/release-plugin.yml/runs" -f branch="$TAG" -f event=push -f per_page=100 | jq -r --arg tag "$TAG" '.[].workflow_runs[] | select(.head_branch == $tag) | "\(.id) \(.run_attempt)"')
+          if [ -z "$RUNS" ]; then
+            echo "No release runs found for $TAG."
+          fi
+          UPLOADS=0
+          while read -r RUN_ID RUN_ATTEMPTS; do
+            [ -z "$RUN_ID" ] && continue
+            for attempt in $(seq 1 "$RUN_ATTEMPTS"); do
+              COUNT=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" | jq '[.[].jobs[] | select(.name == "Publish Maven Central") | .steps[]? | select(.name == "Publish APIs to Maven Central" and .conclusion != "skipped")] | length')
+              echo "Release run $RUN_ID attempt $attempt: $COUNT Maven upload step(s) started."
+              UPLOADS=$((UPLOADS + COUNT))
+            done
+          done <<< "$RUNS"
+          if [ "$UPLOADS" -ne 0 ]; then
+            echo "::error::A release run for $TAG reached the Maven upload step. Rerun this workflow with that run's Central deployment ID."
+            exit 1
+          fi
+          echo "reupload=true" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect original Central deployment
+        if: steps.central-release.outputs.state == 'missing' && inputs.deployment_id != ''
+        id: deployment
+        env:
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          MAVEN_USERNAME: ${{ secrets.OSS_SONATYPE_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.OSS_SONATYPE_PASSWORD }}
+        run: |
+          TOKEN=$(printf "%s:%s" "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 --wrap=0)
+          echo "::add-mask::$TOKEN"
+          PUBLISH_REQUESTED=false
+          for attempt in {1..60}; do
+            if ! RESPONSE=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --request POST --header "Authorization: Bearer $TOKEN" "https://central.sonatype.com/api/v1/publisher/status?id=$DEPLOYMENT_ID"); then
+              echo "Attempt $attempt: could not query Central; retrying."
+              sleep 30
+              continue
+            fi
+            STATE=$(jq --raw-output .deploymentState <<< "$RESPONSE")
+            echo "Attempt $attempt: Central deployment $DEPLOYMENT_ID is $STATE."
+            case "$STATE" in
+              PUBLISHED)
+                echo "reupload=false" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              FAILED)
+                jq .errors <<< "$RESPONSE"
+                echo "reupload=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              VALIDATED)
+                if [ "$PUBLISH_REQUESTED" = "false" ]; then
+                  curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --request POST --header "Authorization: Bearer $TOKEN" "https://central.sonatype.com/api/v1/publisher/deployment/$DEPLOYMENT_ID"
+                  PUBLISH_REQUESTED=true
+                fi
+                ;;
+              PENDING|VALIDATING|PUBLISHING)
+                ;;
+              *)
+                echo "Unknown Central deployment state: $STATE"
+                exit 1
+                ;;
+            esac
+            sleep 30
+          done
+          echo "::error::Central deployment did not finish within 30 minutes."
+          exit 1
+
+      - name: Recheck Maven Central before re-upload
+        if: steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true'
+        id: central-recheck
+        env:
+          ARTIFACTS: ${{ steps.apis.outputs.maven_artifacts }}
+        run: node shared/scripts/maven-central-state.mjs "$RELEASE_VERSION" $ARTIFACTS
+
+      - name: Refuse repeated re-upload
+        if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" -ne 1 ]; then
+            echo "::error::This recovery run already attempted a replacement upload. Use the replacement Central deployment ID for further recovery."
+            exit 1
+          fi
+          RUN_TITLE="Recover Maven $PLUGIN $RELEASE_VERSION from ${DEPLOYMENT_ID:-no deployment}"
+          PREVIOUS_UPLOADS=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows/recover-maven-release.yml/runs?event=workflow_dispatch&per_page=100" | jq --arg title "$RUN_TITLE" --argjson run_number "$GITHUB_RUN_NUMBER" '[.[].workflow_runs[] | select(.run_number < $run_number and .display_title == $title and .conclusion == "success")] | length')
+          if [ "$PREVIOUS_UPLOADS" -ne 0 ]; then
+            echo "::error::A recovery using Central deployment ${DEPLOYMENT_ID:-none} already succeeded. Use its replacement deployment ID instead of uploading again."
+            exit 1
+          fi
+
+      - name: Set up the build
+        if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'
+        uses: ./.github/actions/setup-build
+
+      - name: Set up Java for publishing
+        if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "25"
+          distribution: zulu
+          server-id: central
+          server-username-env-var: MAVEN_USERNAME
+          server-password-env-var: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+
+      # The replacement deployment ID goes to the summary: a further recovery needs it
+      - name: Re-upload APIs to Maven Central
+        if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'
+        shell: bash
+        run: |
+          set +e
+          node shared/scripts/mvnw.mjs -B -pl "${{ steps.apis.outputs.maven_modules }}" clean deploy -DperformRelease=true -DskipTests -DwaitUntil=uploaded 2>&1 | tee "$RUNNER_TEMP/maven-central.log"
+          MAVEN_STATUS=${PIPESTATUS[0]}
+          set -e
+          DEPLOYMENT_ID=$(sed -n 's/.*deploymentId: \([0-9a-f-]*\).*/\1/p' "$RUNNER_TEMP/maven-central.log" | tail -n 1)
+          if [ -n "$DEPLOYMENT_ID" ]; then
+            {
+              echo "### Maven Central"
+              echo "Replacement deployment \`$DEPLOYMENT_ID\` for ${TAG}. Use it for any further recovery, then re-run the failed jobs of the release run."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$MAVEN_STATUS"
+        env:
+          MAVEN_USERNAME: ${{ secrets.OSS_SONATYPE_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.OSS_SONATYPE_PASSWORD }}
+          GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
