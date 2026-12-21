@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.queryeer.plugins</groupId>
+        <artifactId>queryeer-desktop-plugins</artifactId>
+        <version>0-SNAPSHOT</version>
+        <relativePath>../../../pom.xml</relativePath>
+    </parent>
+
+    <!-- Published (Maven Central) as the SQL parser library, and the plugin queryengine.sql.parser's jar. Must match "version" in ../plugin.json -->
+    <groupId>com.queryeer.backend</groupId>
+    <artifactId>backend-lib-queryengine-sql-parser</artifactId>
+    <version>0.28.0</version>
+    <name>Queryeer SQL Parser</name>
+
+    <properties>
+        <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
+        <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
+        <tree-sitter.version>0.26.6</tree-sitter.version>
+        <tree-sitter-sql.version>gh-pages-a</tree-sitter-sql.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.queryeer.backend</groupId>
+            <artifactId>backend-api</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!--
+            Implementation dependencies of a published API library are optional: plugins that depend on the parser do not
+            inherit them, so they cannot compile against tree-sitter types. The parser's API takes SQL text. The plugin
+            bundles them (lib/), and as tree-sitter is JNI it must be the only plugin that does (ENGINE_MOVE_SPEC D8).
+        -->
+        <dependency>
+            <groupId>io.github.bonede</groupId>
+            <artifactId>tree-sitter</artifactId>
+            <version>${tree-sitter.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.github.bonede</groupId>
+            <artifactId>tree-sitter-sql</artifactId>
+            <version>${tree-sitter-sql.version}</version>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- TEST -->
+        <dependency>
+            <groupId>com.queryeer.backend</groupId>
+            <artifactId>backend-testkit</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!-- Runtime dependencies end up in target/lib and are packaged into the plugin ZIP's lib/ -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-runtime-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
