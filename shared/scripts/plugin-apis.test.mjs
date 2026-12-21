@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { changedApis, findApis, previousReleaseTag, readPom, unreleasedPins } from "./plugin-apis.mjs";
+import { parseTargets, releasePlan, releaseRef } from "./release-plan.mjs";
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -46,13 +47,13 @@ function repository({ dialectPin = "1.0.0", dialectScope, lockLinksApi = true } 
   roots.push(root);
   const files = {
     "pom.xml": "<project><properties><shared.version>1.0.0</shared.version></properties></project>",
-    "plugins/engine/plugin.json": "{}",
+    "plugins/engine/plugin.json": JSON.stringify({ id: "x.engine", name: "Engine", version: "1.0.0" }),
     "plugins/engine/backend/pom.xml": pom({ artifactId: "engine-plugin", version: "1.0.0" }),
     "plugins/engine/foundation/pom.xml": pom({ artifactId: "engine-foundation", version: "1.0.0", publish: true }),
     "plugins/engine/api/package.json": JSON.stringify({ name: "@example/engine-api", version: "1.0.0", publishConfig: { access: "public" } }),
     "plugins/engine/other/package.json": JSON.stringify({ name: "not-marked", version: "1.0.0" }),
     "plugins/engine/frontend/package.json": JSON.stringify({ name: "engine-frontend", private: true, version: "1.0.0", devDependencies: { "@example/engine-api": "1.0.0" } }),
-    "plugins/dialect/plugin.json": "{}",
+    "plugins/dialect/plugin.json": JSON.stringify({ id: "x.dialect", name: "Dialect", version: "0.1.0" }),
     "plugins/dialect/backend/pom.xml": pom({
       artifactId: "dialect-plugin",
       version: "0.1.0",
@@ -197,5 +198,73 @@ describe("unreleasedPins", () => {
 
   test("doesn't check a plugin's own APIs", () => {
     assert.deepEqual(unreleasedPins(repository(), "plugins/engine"), []);
+  });
+});
+
+describe("release-plan", () => {
+  test("names release tags or plugin folders, each plugin once", () => {
+    assert.deepEqual(parseTargets(["engine/v1.0.0 dialect/v0.1.0"]).targets.map((target) => target.plugin), ["engine", "dialect"]);
+    assert.equal(parseTargets(["engine", "dialect"]).kind, "folders");
+    assert.throws(() => parseTargets(["engine/v1.0.0", "dialect"]), /not both/);
+    assert.throws(() => parseTargets(["engine/v1.0.0", "engine/v1.1.0"]), /engine is named twice/);
+    assert.throws(() => parseTargets(["../x"]), /Not a release tag or a plugin folder/);
+    assert.throws(() => parseTargets(["engine/v1.0.0,dialect/v0.1.0"]), /Not a release tag or a plugin folder/);
+  });
+
+  test("builds the newest tag, which must have the others in its history", () => {
+    const root = repository();
+    git(root, "tag", "engine/v1.0.0");
+    change(root, "plugins/dialect/backend/x.txt", "release(dialect): v0.1.0");
+    git(root, "tag", "dialect/v0.1.0");
+    assert.equal(releaseRef(root, parseTargets(["dialect/v0.1.0", "engine/v1.0.0"])), "dialect/v0.1.0");
+    assert.throws(() => releaseRef(root, parseTargets(["engine/v9.0.0"])), /doesn't exist/);
+
+    change(root, "plugins/engine/foundation/z.txt", "feat: after engine's release");
+    change(root, "plugins/dialect/backend/z.txt", "release(dialect): v0.2.0");
+    git(root, "tag", "dialect/v0.2.0");
+    assert.throws(() => releaseRef(root, parseTargets(["engine/v1.0.0", "dialect/v0.2.0"])), /engine\/v1\.0\.0 can't be released with dialect\/v0\.2\.0: other commits came between them/);
+
+    git(root, "checkout", "-q", "-b", "side", "engine/v1.0.0");
+    change(root, "plugins/engine/backend/y.txt", "fix: elsewhere");
+    git(root, "tag", "other/v1.0.0");
+    assert.throws(() => releaseRef(root, parseTargets(["dialect/v0.1.0", "other/v1.0.0"])), /aren't on one line/);
+  });
+
+  test("plans one round: the APIs of every plugin, and a dependent on an API tagged in the same round", () => {
+    const root = repository();
+    git(root, "tag", "engine/v1.0.0");
+    change(root, "plugins/dialect/backend/x.txt", "release(dialect): v0.1.0");
+    git(root, "tag", "dialect/v0.1.0");
+
+    const plan = releasePlan(root, parseTargets(["engine/v1.0.0", "dialect/v0.1.0"]), { releasedTags: new Set() });
+    assert.deepEqual(plan.tags, ["engine/v1.0.0", "dialect/v0.1.0"]);
+    assert.deepEqual(plan.mavenModules, ["plugins/engine/foundation"]);
+    assert.deepEqual(plan.mavenCoordinates, ["com.example:engine-foundation:1.0.0"]);
+    assert.deepEqual(plan.npmPackages, ["@example/engine-api@1.0.0"]);
+  });
+
+  test("the pin check counts the round's tags and the released ones, not a tag whose round failed", () => {
+    const root = repository();
+    git(root, "tag", "engine/v1.0.0");
+    change(root, "plugins/dialect/backend/x.txt", "release(dialect): v0.1.0");
+    git(root, "tag", "dialect/v0.1.0");
+    assert.throws(() => releasePlan(root, parseTargets(["dialect/v0.1.0"]), { releasedTags: new Set() }), /engine\/v1\.0\.0 has no GitHub Release/);
+    assert.equal(releasePlan(root, parseTargets(["dialect/v0.1.0"]), { releasedTags: new Set(["engine/v1.0.0"]) }).tags[0], "dialect/v0.1.0");
+    assert.equal(releasePlan(root, parseTargets(["engine/v1.0.0", "dialect/v0.1.0"]), { releasedTags: new Set() }).tags.length, 2);
+  });
+
+  test("a dry run of plugin folders counts the others named as released in the same round", () => {
+    const root = repository();
+    assert.throws(() => releasePlan(root, parseTargets(["dialect"]), { releasedTags: new Set() }), /isn't released/);
+    assert.deepEqual(releasePlan(root, parseTargets(["engine", "dialect"]), { releasedTags: new Set() }).tags, ["engine/v1.0.0", "dialect/v0.1.0"]);
+  });
+
+  test("refuses a tag already released and a version that isn't the one committed", () => {
+    const root = repository();
+    git(root, "tag", "engine/v1.0.0");
+    git(root, "tag", "engine/v1.1.0");
+    assert.throws(() => releasePlan(root, parseTargets(["engine/v1.0.0"]), { releasedTags: new Set(["engine/v1.0.0"]) }), /already has a GitHub Release/);
+    assert.equal(releasePlan(root, parseTargets(["engine/v1.0.0"]), { releasedTags: new Set(["engine/v1.0.0"]), allowReleased: true }).tags[0], "engine/v1.0.0");
+    assert.throws(() => releasePlan(root, parseTargets(["engine/v1.1.0"]), { releasedTags: new Set() }), /at 1\.0\.0 in the release commit, not engine\/v1\.1\.0's 1\.1\.0/);
   });
 });

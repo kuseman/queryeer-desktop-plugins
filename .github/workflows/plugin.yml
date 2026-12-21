@@ -18,7 +18,7 @@ jobs:
   build:
     name: Build
     # Not for a release commit (release(<plugin>): v<version>, create-plugin-release.yml): it changes package-lock.json,
-    # which every plugin's path filter includes, and release-plugin.yml builds and tests the released plugin from its tag
+    # which every plugin's path filter includes, and release-plugin.yml builds and tests the released plugins from their tags
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release(')
     runs-on: ubuntu-24.04
     env:

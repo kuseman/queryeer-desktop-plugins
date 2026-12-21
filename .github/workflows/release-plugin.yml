@@ -1,41 +1,35 @@
 name: Release Plugin
+run-name: ${{ inputs.dry_run && 'Dry run' || 'Release' }} ${{ inputs.targets }}
 
-# Step 2 of 2: builds, tests and publishes the plugin named by a <plugin>/v<version> tag, which
-# create-plugin-release.yml pushes. Run by hand, it is a dry run: it does everything except publishing.
+# Step 2 of 2: builds, tests and publishes one or more plugins, a round. create-plugin-release.yml starts it with the
+# round's tags (<plugin>/v<version>), one release commit after the other. One run for the round, not one per tag: the
+# APIs that changed (shared/scripts/plugin-apis.mjs: the engines' foundations, the SQL parser library and their npm
+# packages) go to Maven Central in a single deployment, as Sonatype limits deployments, and to npm, before the
+# plugins' GitHub Releases: dependents are released against them afterwards.
 #
-# A plugin with published APIs (shared/scripts/plugin-apis.mjs: the engines' foundations, the SQL parser library and
-# their npm packages) publishes those that changed since its previous release, to Maven Central and npm, before the
-# GitHub Release: dependents are released against them afterwards. A release that changed none publishes only the ZIP.
+# Run by hand with dry_run, it does everything except publishing, for tags or for plugin folders (a round of their
+# current versions, e.g. "sql-parser payloadbuilder jdbc"). Run by hand without dry_run on tags that have no GitHub
+# Release, it publishes them, e.g. a tag pushed by hand. A pushed tag starts nothing by itself.
+#
+# The file name is fixed: npm's trusted publisher of each API names this workflow.
 
 on:
-  push:
-    tags:
-      - "*/v*"
   workflow_dispatch:
     inputs:
-      plugin:
-        description: Plugin to check (its folder under plugins/)
+      targets:
+        description: Release tags (<plugin>/v<version>), or plugin folders for a dry run of their current versions; space-separated
         required: true
-        type: choice
-        options:
-          - sql-parser
-          - payloadbuilder
-          - jdbc
-          - elasticsearch
-          - kafka
-          - mongodb
-          - mysql
-          - postgres
-          - sqlserver
-          - sqlite
+        type: string
       dry_run:
-        description: Build and check without publishing (manual runs must be dry runs; push a tag to publish)
+        description: Build and check without publishing
         required: true
         default: true
         type: boolean
 
+# Releases one at a time. A dry run gets a group of its own: GitHub keeps one pending run per group and cancels the
+# older one, which must never be a queued release
 concurrency:
-  group: release-plugin-${{ github.ref }}
+  group: release-plugin-${{ inputs.dry_run && github.run_id || 'publish' }}
   cancel-in-progress: false
 
 # Read-only by default; a job that needs more asks for it
@@ -43,161 +37,151 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ${{ github.event_name == 'push' && github.ref_name || inputs.plugin }}
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
     outputs:
-      plugin: ${{ steps.release.outputs.plugin }}
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
-      id: ${{ steps.release.outputs.id }}
-      name: ${{ steps.release.outputs.name }}
-      prerelease: ${{ steps.release.outputs.prerelease }}
-      maven_modules: ${{ steps.apis.outputs.maven_modules }}
-      maven_artifacts: ${{ steps.apis.outputs.maven_artifacts }}
-      npm_packages: ${{ steps.apis.outputs.npm_packages }}
+      ref: ${{ steps.ref.outputs.ref }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      tags: ${{ steps.plan.outputs.tags }}
+      maven_modules: ${{ steps.plan.outputs.maven_modules }}
+      maven_coordinates: ${{ steps.plan.outputs.maven_coordinates }}
+      npm_packages: ${{ steps.plan.outputs.npm_packages }}
+    env:
+      TARGETS: ${{ inputs.targets }}
     steps:
-      - name: Refuse manual publish
-        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
-        run: |
-          echo "::error::Manual runs must use dry_run. Run the Create Plugin Release workflow to publish."
-          exit 1
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history and tags: the release notes and the APIs to publish come from this plugin's commits since its previous tag
+          # Full history and tags: the release notes and the APIs to publish come from each plugin's commits since its previous release
           fetch-depth: 0
 
-      - name: Resolve plugin and version
-        id: release
+      # The newest tag, whose history holds the other release commits; the dispatched commit for plugin folders
+      - name: Release commit
+        id: ref
         env:
-          EVENT: ${{ github.event_name }}
-          INPUT_PLUGIN: ${{ inputs.plugin }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "$EVENT" = "push" ]; then
-            TAG="$GITHUB_REF_NAME"
-            PLUGIN="${TAG%%/v*}"
-            VERSION="${TAG#*/v}"
-          else
-            PLUGIN="$INPUT_PLUGIN"
-            VERSION=""
+          REF=$(node shared/scripts/release-plan.mjs ref $TARGETS)
+          if [ "$REF" = "HEAD" ]; then
+            if [ "$DRY_RUN" != "true" ]; then
+              echo "::error::Publishing needs release tags. Run Create Plugin Release, or name existing tags."
+              exit 1
+            fi
+            REF="$GITHUB_SHA"
           fi
-          if ! [[ "$PLUGIN" =~ ^[a-z0-9-]+$ ]] || [ ! -f "plugins/${PLUGIN}/plugin.json" ]; then
-            echo "::error::${PLUGIN} is not a plugin in this repository (no plugins/${PLUGIN}/plugin.json)."
-            exit 1
-          fi
-          if [ -z "$VERSION" ]; then
-            VERSION=$(node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}")
-            TAG="${PLUGIN}/v${VERSION}"
-          fi
-          ID=$(node -p "require('./plugins/${PLUGIN}/plugin.json').id")
-          NAME=$(node -p "require('./plugins/${PLUGIN}/plugin.json').name")
-          {
-            echo "plugin=${PLUGIN}"
-            echo "version=${VERSION}"
-            echo "tag=${TAG}"
-            echo "id=${ID}"
-            echo "name=${NAME}"
-            # A version such as 1.2.0-beta.1 is a GitHub prerelease
-            echo "prerelease=$([[ "$VERSION" == *-* ]] && echo true || echo false)"
-          } >> "$GITHUB_OUTPUT"
-          echo "${NAME} ${VERSION} (${TAG})"
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+          git -c advice.detachedHead=false checkout -q "$REF"
 
-      # The tag's version must be the one committed in plugin.json, pom.xml and package.json (and the APIs')
-      - name: Check version
-        run: node shared/scripts/plugin-version.mjs "plugins/${{ steps.release.outputs.plugin }}" --expect "${{ steps.release.outputs.version }}"
-
-      - name: Refuse publishing a tag twice
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::A GitHub Release for ${TAG} already exists. Release a new version instead of publishing this tag again."
-            exit 1
-          fi
-
-      # The scripts the next steps and the publish jobs rely on
+      # The scripts the plan and the publish jobs rely on
       - name: Test release scripts
         run: npm run release:test
 
-      # A dependent built against another plugin's API as it is in this repository must wait for that API's release.
-      # Tags only, not their GitHub Releases: an API released in the same Create Plugin Release run may still be
-      # publishing (that run checked the pins before pushing, counting its own tags)
-      - name: Check it builds only against released APIs
-        run: node shared/scripts/plugin-apis.mjs "plugins/${{ steps.release.outputs.plugin }}" --check-pins
-
-      # Those with commits since the plugin's previous release; every one on its first release. A dry run compares
-      # HEAD. The previous release is the latest tag with a GitHub Release: a tag whose publish failed published nothing
-      - name: APIs to publish
-        id: apis
+      # Each plugin's version, the APIs changed since its previous release (the latest tag with a GitHub Release: a tag
+      # whose publish failed published nothing), refusing a tag already released and a plugin that builds against
+      # another plugin's API that isn't released
+      - name: Plan
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ github.event_name == 'push' && steps.release.outputs.tag || 'HEAD' }}
         run: |
           RELEASED_TAGS=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' | tr '\n' ' ')
           export RELEASED_TAGS
-          node shared/scripts/plugin-apis.mjs "plugins/${{ steps.release.outputs.plugin }}" --changed "$REF"
+          node shared/scripts/release-plan.mjs plan $TARGETS | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.target.plugin }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      PLUGIN: ${{ matrix.target.plugin }}
+      VERSION: ${{ matrix.target.version }}
+      ASSET: ${{ matrix.target.id }}-${{ matrix.target.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+
+      # The version must be the one committed in plugin.json, pom.xml and package.json (and the APIs')
+      - name: Check version
+        run: node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}" --expect "$VERSION"
 
       # Java, Node, their caches and the npm workspaces, as every plugin's CI build has them (plugin.yml)
       - name: Set up the build
         uses: ./.github/actions/setup-build
 
       - name: Test
-        run: npm run "${{ steps.release.outputs.plugin }}:test"
+        run: npm run "${PLUGIN}:test"
 
       - name: Package and verify
-        run: npm run "${{ steps.release.outputs.plugin }}:package"
+        run: npm run "${PLUGIN}:package"
 
       - name: Release notes
-        run: node shared/scripts/generate-changelog.mjs "plugins/${{ steps.release.outputs.plugin }}" dist/release-notes.md --version "${{ steps.release.outputs.version }}"
+        run: node shared/scripts/generate-changelog.mjs "plugins/${PLUGIN}" "dist/${ASSET}-release-notes.md" --version "$VERSION"
 
       - name: Upload plugin package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.release.outputs.id }}-${{ steps.release.outputs.version }}
+          name: ${{ env.ASSET }}
           path: |
-            dist/${{ steps.release.outputs.id }}-${{ steps.release.outputs.version }}.zip
-            dist/${{ steps.release.outputs.id }}-${{ steps.release.outputs.version }}.zip.sha256
-            dist/release-notes.md
+            dist/${{ env.ASSET }}.zip
+            dist/${{ env.ASSET }}.zip.sha256
+            dist/${{ env.ASSET }}-release-notes.md
           if-no-files-found: error
 
-  # Queryeer Desktop's release.yml, for the plugin's changed Maven APIs. Central's coordinates are immutable and an
-  # upload is processed asynchronously, so a repeated run never uploads blindly: recover-maven-release.yml takes over
+  # Queryeer Desktop's release.yml, for the round's changed Maven APIs, in one deployment. Central's coordinates are
+  # immutable and an upload is processed asynchronously, so a repeated run never uploads blindly:
+  # recover-maven-release.yml takes over
   publish-maven:
     name: Publish Maven Central
-    needs: build
-    if: needs.build.outputs.maven_modules != ''
+    needs:
+      - plan
+      - build
+    if: needs.plan.outputs.maven_modules != ''
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read
     env:
-      VERSION: ${{ needs.build.outputs.version }}
-      TAG: ${{ needs.build.outputs.tag }}
-      MODULES: ${{ needs.build.outputs.maven_modules }}
-      ARTIFACTS: ${{ needs.build.outputs.maven_artifacts }}
+      TAGS: ${{ needs.plan.outputs.tags }}
+      MODULES: ${{ needs.plan.outputs.maven_modules }}
+      COORDINATES: ${{ needs.plan.outputs.maven_coordinates }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
 
+      # Any earlier release run (not a dry run) naming one of these tags whose Maven upload step started, in any attempt.
+      # A run that failed or was cancelled before uploading doesn't count: its tags can go in a new round
       - name: Check previous release runs
-        if: github.event_name == 'push'
+        if: inputs.dry_run != true
         id: previous-release-runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREVIOUS_RUNS=$(gh api --method GET --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows/release-plugin.yml/runs" -f branch="$TAG" -f event=push -f per_page=100 | jq --arg ref "$TAG" --argjson run_number "$GITHUB_RUN_NUMBER" '[.[].workflow_runs[] | select(.run_number < $run_number and .head_branch == $ref)] | length')
-          echo "Found $PREVIOUS_RUNS earlier release runs for $TAG."
-          echo "count=$PREVIOUS_RUNS" >> "$GITHUB_OUTPUT"
+          RUNS=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows/release-plugin.yml/runs?per_page=100" | jq -r --arg tags "$TAGS" --argjson run_number "$GITHUB_RUN_NUMBER" '($tags | split(" ")) as $tags | .[].workflow_runs[] | select(.run_number < $run_number and (.display_title | startswith("Release ")) and ((.display_title | split(" ")) as $words | any($tags[]; . as $tag | $words | index($tag)))) | "\(.id) \(.run_attempt)"')
+          UPLOADS=0
+          while read -r RUN_ID RUN_ATTEMPTS; do
+            [ -z "$RUN_ID" ] && continue
+            for attempt in $(seq 1 "$RUN_ATTEMPTS"); do
+              COUNT=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" | jq '[.[].jobs[] | select(.name == "Publish Maven Central") | .steps[]? | select(.name == "Publish APIs to Maven Central" and .conclusion != "skipped")] | length')
+              echo "Earlier run $RUN_ID attempt $attempt: $COUNT Maven upload step(s) started."
+              UPLOADS=$((UPLOADS + COUNT))
+            done
+          done <<< "$RUNS"
+          echo "count=$UPLOADS" >> "$GITHUB_OUTPUT"
 
-      - name: Refuse duplicate tag publish
-        if: github.event_name == 'push' && github.run_attempt == 1 && steps.previous-release-runs.outputs.count != '0'
+      - name: Refuse duplicate release
+        if: inputs.dry_run != true && github.run_attempt == 1 && steps.previous-release-runs.outputs.count != '0'
         run: |
-          echo "::error::Release tag $TAG already has an earlier workflow run. Refusing to submit another Maven deployment."
-          echo "Use the Recover Maven Release workflow with the original Central deployment ID."
+          echo "::error::An earlier run uploaded some of these tags' APIs to Maven Central. Refusing to submit another deployment."
+          echo "Use the Recover Maven Release workflow with that run's Central deployment ID, then re-run the failed jobs of that run."
           exit 1
 
       - name: Set up the build
@@ -214,14 +198,16 @@ jobs:
           server-password-env-var: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
 
+      # Not for a dry run: plugin folders name their current versions, which may be partly published already
       - name: Check Maven Central release state
+        if: inputs.dry_run != true
         id: central-release
-        run: node shared/scripts/maven-central-state.mjs "$VERSION" $ARTIFACTS
+        run: node shared/scripts/maven-central-state.mjs $COORDINATES
 
       # A re-run only risks a duplicate deployment when an earlier attempt actually reached the upload step
       - name: Check earlier attempts for a Maven upload
         id: earlier-upload
-        if: github.event_name == 'push' && github.run_attempt != 1 && steps.central-release.outputs.state == 'missing'
+        if: inputs.dry_run != true && github.run_attempt != 1 && steps.central-release.outputs.state == 'missing'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -238,7 +224,7 @@ jobs:
           fi
 
       - name: Refuse blind Maven Central re-upload
-        if: github.event_name == 'push' && github.run_attempt != 1 && steps.central-release.outputs.state == 'missing' && steps.earlier-upload.outputs.uploaded != 'false'
+        if: inputs.dry_run != true && github.run_attempt != 1 && steps.central-release.outputs.state == 'missing' && steps.earlier-upload.outputs.uploaded != 'false'
         run: |
           echo "::error::The release is not public yet, but a previous attempt may still be processing it."
           echo "Use the Recover Maven Release workflow with the original Central deployment ID instead of re-uploading blindly."
@@ -247,7 +233,7 @@ jobs:
       # Signs and bundles but doesn't upload. -SNAPSHOT dependencies only warn here (enforcer.fail): a dry run before
       # Queryeer's release still builds against its snapshots; the real publish refuses them
       - name: Dry-run Maven Central publish
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.dry_run == true
         run: node shared/scripts/mvnw.mjs -B -pl "$MODULES" clean deploy -DperformRelease=true -DskipTests -DskipPublishing=true -Denforcer.fail=false
         env:
           MAVEN_USERNAME: ${{ secrets.OSS_SONATYPE_USERNAME }}
@@ -255,7 +241,7 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
 
       - name: Publish APIs to Maven Central
-        if: github.event_name == 'push' && (github.run_attempt == 1 || steps.earlier-upload.outputs.uploaded == 'false') && steps.central-release.outputs.published != 'true'
+        if: inputs.dry_run != true && (github.run_attempt == 1 || steps.earlier-upload.outputs.uploaded == 'false') && steps.central-release.outputs.published != 'true'
         shell: bash
         run: |
           set +e
@@ -267,7 +253,7 @@ jobs:
             echo "Central deployment ID: $DEPLOYMENT_ID"
             {
               echo "### Maven Central"
-              echo "Uploaded deployment \`$DEPLOYMENT_ID\`: ${ARTIFACTS} ${VERSION}."
+              echo "Uploaded deployment \`$DEPLOYMENT_ID\`: ${COORDINATES}."
               echo "Publication continues asynchronously in Maven Central."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -281,18 +267,21 @@ jobs:
   # version lands in the stage queue and goes live once a maintainer approves it
   publish-npm:
     name: Publish npm
-    needs: build
-    if: needs.build.outputs.npm_packages != ''
+    needs:
+      - plan
+      - build
+    if: needs.plan.outputs.npm_packages != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
     env:
-      VERSION: ${{ needs.build.outputs.version }}
-      PACKAGES: ${{ needs.build.outputs.npm_packages }}
+      PACKAGES: ${{ needs.plan.outputs.npm_packages }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -304,26 +293,27 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # PACKAGES holds name@version, the version in each package.json (the build job checked it)
       - name: Build packages
         run: |
           for PACKAGE in $PACKAGES; do
-            npm run build -w "$PACKAGE"
+            npm run build -w "${PACKAGE%@*}"
           done
 
       - name: Dry-run npm publish
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.dry_run == true
         run: |
           for PACKAGE in $PACKAGES; do
-            npm pack -w "$PACKAGE" --dry-run
+            npm pack -w "${PACKAGE%@*}" --dry-run
           done
 
       # Pinned exactly: this job can mint a publish token. Bump deliberately (staged publishing needs npm >= 11.15.0)
       - name: Install pinned npm CLI
-        if: github.event_name == 'push'
+        if: inputs.dry_run != true
         run: npm install -g npm@11.21.3
 
       - name: Stage npm packages
-        if: github.event_name == 'push'
+        if: inputs.dry_run != true
         shell: bash
         run: |
           set -o pipefail
@@ -331,22 +321,22 @@ jobs:
           # live is skipped, so a re-run after approving finishes the others
           FAILED=()
           for PACKAGE in $PACKAGES; do
-            if npm view "${PACKAGE}@${VERSION}" version >/dev/null 2>&1; then
-              echo "${PACKAGE}@${VERSION} is already published; skipped." | tee -a "$RUNNER_TEMP/npm-stage.log"
+            if npm view "$PACKAGE" version >/dev/null 2>&1; then
+              echo "${PACKAGE} is already published; skipped." | tee -a "$RUNNER_TEMP/npm-stage.log"
               continue
             fi
-            npm stage publish -w "$PACKAGE" --access public 2>&1 | tee -a "$RUNNER_TEMP/npm-stage.log" || FAILED+=("$PACKAGE")
+            npm stage publish -w "${PACKAGE%@*}" --access public 2>&1 | tee -a "$RUNNER_TEMP/npm-stage.log" || FAILED+=("$PACKAGE")
           done
           {
             if [ "${#FAILED[@]}" -ne 0 ]; then
               echo "### npm staging failed for: ${FAILED[*]}"
               echo
-              echo "Re-run this job, or stage them by hand from the release tag (npm stage publish -w <package>)."
+              echo "Re-run this job, or stage them by hand from the release commit (npm stage publish -w <package>)."
               echo
             fi
             echo "### npm packages staged: approval required"
             echo
-            echo "${PACKAGES} ${VERSION} are in the npm stage queue and **not live** until a maintainer approves them."
+            echo "${PACKAGES} are in the npm stage queue and **not live** until a maintainer approves them."
             echo
             echo "- Approve them on npmjs.com (the package's staged versions), or"
             echo "- run \`npm stage approve <stage-id>\` (2FA required). Stage ids are in the output below."
@@ -360,10 +350,11 @@ jobs:
             exit 1
           fi
 
-  # After the APIs: a GitHub Release (and so the catalog entry) only once what dependents build against is published
+  # After the APIs: the GitHub Releases (and so the catalog entries) only once what dependents build against is published
   release:
-    name: GitHub Release
+    name: GitHub Release ${{ matrix.target.plugin }}
     needs:
+      - plan
       - build
       - publish-maven
       - publish-npm
@@ -374,54 +365,57 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      actions: write
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      ASSET: ${{ needs.build.outputs.id }}-${{ needs.build.outputs.version }}
+      ASSET: ${{ matrix.target.id }}-${{ matrix.target.version }}
     steps:
       - name: Download plugin package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build.outputs.id }}-${{ needs.build.outputs.version }}
+          name: ${{ env.ASSET }}
           path: dist
 
       # make_latest false: GitHub keeps one "latest" release per repository, not per plugin, so clients read the catalog instead
       - name: Create GitHub Release
-        if: github.event_name == 'push'
+        if: inputs.dry_run != true
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
-          tag_name: ${{ needs.build.outputs.tag }}
-          name: ${{ needs.build.outputs.name }} ${{ needs.build.outputs.version }}
-          body_path: dist/release-notes.md
-          prerelease: ${{ needs.build.outputs.prerelease }}
+          tag_name: ${{ matrix.target.tag }}
+          name: ${{ matrix.target.name }} ${{ matrix.target.version }}
+          body_path: dist/${{ env.ASSET }}-release-notes.md
+          prerelease: ${{ matrix.target.prerelease }}
           make_latest: "false"
           draft: false
           files: |
             dist/${{ env.ASSET }}.zip
             dist/${{ env.ASSET }}.zip.sha256
 
-      # A dispatch on master, not a job here: this run is on the tag, and the github-pages environment deploys only from
-      # master. A dispatch is the one event GITHUB_TOKEN may start another workflow with.
-      - name: Publish catalog
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run publish-catalog.yml --ref master --repo "$GITHUB_REPOSITORY"
-
       - name: Dry-run summary
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.dry_run == true
         env:
-          NAME: ${{ needs.build.outputs.name }}
-          VERSION: ${{ needs.build.outputs.version }}
-          MAVEN: ${{ needs.build.outputs.maven_artifacts }}
-          NPM: ${{ needs.build.outputs.npm_packages }}
+          NAME: ${{ matrix.target.name }}
+          VERSION: ${{ matrix.target.version }}
         run: |
           {
             echo "### Dry run: ${NAME} ${VERSION}"
             echo "Built, tested and verified. No release was created. The ZIP and release notes are in this run's artifacts."
-            if [ -n "$MAVEN$NPM" ]; then
-              echo
-              echo "APIs that would be published: ${MAVEN} ${NPM}"
-            fi
             echo
-            cat dist/release-notes.md
+            cat "dist/${ASSET}-release-notes.md"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Once for the round. A dispatch on master: the github-pages environment deploys only from master, and a dispatch is
+  # the one event GITHUB_TOKEN may start another workflow with
+  catalog:
+    name: Publish catalog
+    needs: release
+    if: inputs.dry_run != true && needs.release.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Publish catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-catalog.yml --ref master --repo "$GITHUB_REPOSITORY"

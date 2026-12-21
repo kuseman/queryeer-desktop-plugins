@@ -1,7 +1,7 @@
 name: Publish Catalog
 
 # Builds catalog/list.json from this repository's GitHub Releases, signs it (list.json.sig) and deploys both to GitHub
-# Pages (specs/plugin-catalog.md, specs/catalog-signing.md). release-plugin.yml starts it on master after each release;
+# Pages (specs/plugin-catalog.md, specs/catalog-signing.md). release-plugin.yml starts it on master after each release round;
 # run it by hand to rebuild. Pages must use "GitHub Actions" as its source (Settings -> Pages).
 #
 # build   generates the catalog, without the key, and lists what changed since the published signed catalog
