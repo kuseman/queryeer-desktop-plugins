@@ -109,10 +109,11 @@ Through the public `tableOutputContextMenu`.
 ## 6. Explain view
 
 - [x] Uses the host's plan support, which is generic underneath the JDBC buttons: a run's `intent` (`plan.estimated` / `plan.actual`) plus a `plan` graph artifact, which the host shows in the Plan output (as for Postgres and SQL Server)
-- [x] **Estimated Plan** and **Actual Plan** toolbar buttons for MongoDB files (`planActions.ts`), same titles and places as JDBC's. The intent is set through the engine's execution context provider; the host's execute command is used, so a selection is respected.
+- [x] **Estimated Plan** and **Actual Plan** are Queryeer's own buttons and commands (`core.queryengine.showEstimatedPlan` / `toggleActualPlan`): the plugin registers `queryEngines.registerQueryPlanSupport` (`queryPlan.ts`, #36), and Queryeer sets the intent and requests the `plan` artifact. Earlier versions of the plugin had their own buttons (`planActions.ts`, removed); its saved per-file Actual Plan state (`mongodb.actualPlan`) is not carried over.
   - Estimated: `explain` with `queryPlanner`, nothing is executed
-  - Actual (a toggle per file): `explain` with `executionStats`; the query runs on the server, but only the plan with its counts comes back, like Postgres's `EXPLAIN ANALYZE`
+  - Actual (Queryeer's toggle): `explain` with `executionStats`; the query runs on the server, but only the plan with its counts comes back, like Postgres's `EXPLAIN ANALYZE`
   - Statements without a plan (`listIndexes`, `dbStats`, ...) are listed in the output
+- [x] Compare Query Plans (Queryeer 0.28, #36): `compare` on the registration, with metrics `docsExamined`, `keysExamined`, `time` (lower is better) and `returned` (neutral), and a `matchKey` of stage name + `index` property (undefined without an index; never the vertex id)
 - [x] Plan graph (`ExplainGraph.java`): one node per stage, edges carrying the documents passed on; nodes coloured by their share of the documents and keys examined; `COLLSCAN` always flagged; index, bounds, filter, sort and counts per node; returned / examined / time and rejected plans in the summary
   - Classic plans (`executionStages` drawn as is), slot-based (SBE) plans (`winningPlan.queryPlan`, with counts mapped from engine stages by `planNodeId`, leaf counters only so nothing is counted twice), aggregations split into `$cursor` + later stages, and sharded plans
   - Tests: `ExplainGraphTest` on explain replies captured from MongoDB 8.3 (SBE `$group` and `$lookup`, classic index + sort), explain replies from 7.0 (classic `$group`/`$lookup` pipeline stages, a `$lookup` collection scan), container tests on 7.0, 8.0 and 8.3 for both buttons

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import { JDBC_SERVICE } from "@queryeer/jdbc-api";
-import { DIALECT_ID, PLUGIN_ID, POSTGRES_DRIVER, postgresPlugin } from "./plugin.js";
+import type { GraphVertex } from "@queryeer/api/graph/GraphDocument";
+import { DIALECT_ID, PLUGIN_ID, POSTGRES_DRIVER, POSTGRES_PLAN_COMPARE, postgresPlugin } from "./plugin.js";
 
 function createContext() {
   const dispose = vi.fn();
@@ -17,6 +18,39 @@ function createContext() {
   };
   return { context, pluginContext: context as unknown as PluginContext, dispose };
 }
+
+function vertex(id: string, label: string, object: Record<string, string>): GraphVertex {
+  return { id, label, properties: [{ id: "object", label: "Object", properties: Object.entries(object).map(([key, value]) => ({ id: key, label: key, value })) }] };
+}
+
+describe("POSTGRES_PLAN_COMPARE", () => {
+  const matchKey = POSTGRES_PLAN_COMPARE.matchKey!;
+
+  it("matches an operator by node type, table and index, never by vertex id", () => {
+    const before = vertex("3", "Index Scan", { table: "orders", index: "orders_pkey" });
+    const after = vertex("7", "Index Scan", { table: "orders", index: "orders_pkey" });
+
+    expect(matchKey(before)).toBe("Index Scan|orders|orders_pkey");
+    expect(matchKey(after)).toBe(matchKey(before));
+  });
+
+  it("tells index scans of different tables or indexes apart", () => {
+    const orders = matchKey(vertex("1", "Index Scan", { table: "orders", index: "orders_pkey" }));
+
+    expect(matchKey(vertex("1", "Index Scan", { table: "customers", index: "customers_pkey" }))).not.toBe(orders);
+    expect(matchKey(vertex("1", "Index Scan", { table: "orders", index: "orders_created_idx" }))).not.toBe(orders);
+  });
+
+  it("uses a function or CTE when there's no relation, and has no key without an object", () => {
+    expect(matchKey(vertex("1", "Function Scan", { functionName: "generate_series" }))).toBe("Function Scan|generate_series|");
+    expect(matchKey(vertex("1", "CTE Scan", { cteName: "recent" }))).toBe("CTE Scan|recent|");
+    expect(matchKey({ id: "1", label: "Hash Join" })).toBeUndefined();
+  });
+
+  it("compares the converter's own cost, rows and time properties", () => {
+    expect(POSTGRES_PLAN_COMPARE.metrics?.map((metric) => metric.propertyId)).toEqual(["totalCost", "planRows", "costPercent", "actualTotal", "actualLoops"]);
+  });
+});
 
 describe("postgresPlugin", () => {
   it("registers pgJDBC for the postgres dialect", () => {
@@ -34,7 +68,7 @@ describe("postgresPlugin", () => {
 
     void postgresPlugin.activate(pluginContext);
 
-    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
+    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true, queryPlanCompare: POSTGRES_PLAN_COMPARE });
     expect(context.queryEngines.registerExecutionContextProvider).not.toHaveBeenCalled();
   });
 

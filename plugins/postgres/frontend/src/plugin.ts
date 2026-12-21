@@ -1,4 +1,6 @@
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
+import type { GraphVertex } from "@queryeer/api/graph/GraphDocument";
+import type { QueryPlanCompareSupport } from "@queryeer/api/queryengine/NativeQueryEngineExtension";
 import type { WhenExpressionTemplate } from "@queryeer/api/commands/WhenExpressionTypes";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
@@ -59,13 +61,46 @@ export const WHEN_EXPRESSION_TEMPLATES: WhenExpressionTemplate[] = [
   }
 ];
 
+function propertyText(vertex: GraphVertex, id: string): string | undefined {
+  for (const group of vertex.properties ?? []) {
+    const property = group.properties.find((candidate) => candidate.id === id);
+    if (property && property.value !== null && property.value !== undefined && String(property.value) !== "") {
+      return String(property.value);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * How Compare Query Plans reads PostgreSQL's plans (backend `PostgresExplainJsonConverter`): its own cost and time
+ * properties, which core doesn't know, and operators matched by node type and the relation (`table`), function or CTE
+ * they read, with the index. Core's own fallbacks then pair an operator whose node type changed by its `table`.
+ */
+export const POSTGRES_PLAN_COMPARE: QueryPlanCompareSupport = {
+  metrics: [
+    { propertyId: "totalCost", direction: "lowerIsBetter" },
+    { propertyId: "planRows", direction: "neutral" },
+    { propertyId: "costPercent", direction: "lowerIsBetter", absoluteMinimum: 5 },
+    { propertyId: "actualTotal", direction: "lowerIsBetter", absoluteMinimum: 10 },
+    { propertyId: "actualLoops", direction: "lowerIsBetter" }
+  ],
+  // Never the vertex id, which is stable only within one plan
+  matchKey: (vertex) => {
+    const object = propertyText(vertex, "table") ?? propertyText(vertex, "functionName") ?? propertyText(vertex, "cteName");
+    if (!object) {
+      return undefined;
+    }
+    return [vertex.label, object, propertyText(vertex, "index") ?? ""].join("|");
+  }
+};
+
 let disposables: Disposable[] = [];
 
 /**
  * Registers pgJDBC, the dialect's query plans, and its tree action, symbol action and when-expression templates. The
  * connection form comes from the backend's `connectionSetup()` fields, and the database tree from its schema resolvers.
  * Estimated Plan and the Actual Plan toggle are core's, turned on by `supportsQueryPlan`; the backend runs
- * `EXPLAIN (FORMAT JSON)` and returns the plan graph.
+ * `EXPLAIN (FORMAT JSON)` and returns the plan graph, which Compare Query Plans reads with `POSTGRES_PLAN_COMPARE`.
  */
 export const postgresPlugin: ExternalPlugin = {
   manifest: {
@@ -77,7 +112,7 @@ export const postgresPlugin: ExternalPlugin = {
     const jdbc = context.services.require(JDBC_SERVICE);
     context.jdbcDrivers.registerDriver(POSTGRES_DRIVER);
     disposables = [
-      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
+      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true, queryPlanCompare: POSTGRES_PLAN_COMPARE }),
       ...TREE_ACTION_TEMPLATES.map((template) => jdbc.treeActions.registerTemplate(template)),
       ...SYMBOL_ACTION_TEMPLATES.map((template) => context.symbolActions.registerTemplate(template)),
       context.whenExpressions.registerTemplates(WHEN_EXPRESSION_TEMPLATES)

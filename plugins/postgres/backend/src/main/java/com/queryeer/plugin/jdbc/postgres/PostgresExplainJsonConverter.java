@@ -200,10 +200,11 @@ final class PostgresExplainJsonConverter
     private static List<GraphProperty> objectProperties(JsonNode planNode)
     {
         List<GraphProperty> props = new ArrayList<>();
-        addStringProp(props, "relation", "Relation", jsonText(planNode, "Relation Name"), true);
+        // Core's ids for an operator's object and index, which Compare Query Plans matches operators by
+        addStringProp(props, "table", "Relation", jsonText(planNode, "Relation Name"), true);
         addStringProp(props, "schema", "Schema", jsonText(planNode, "Schema"), false);
         addStringProp(props, "alias", "Alias", jsonText(planNode, "Alias"), false);
-        addStringProp(props, "indexName", "Index", jsonText(planNode, "Index Name"), true);
+        addStringProp(props, "index", "Index", jsonText(planNode, "Index Name"), true);
         addStringProp(props, "functionName", "Function", jsonText(planNode, "Function Name"), true);
         addStringProp(props, "cteName", "CTE", jsonText(planNode, "CTE Name"), true);
         addStringProp(props, "worktableName", "Worktable", jsonText(planNode, "Worktable Name"), false);
