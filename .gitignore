@@ -19,3 +19,6 @@ bin/
 
 # Catalog signing keys belong in the password manager, never in the repository
 *.pem
+
+# The release profile's flattened POMs (flatten-maven-plugin)
+.flattened-pom.xml

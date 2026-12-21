@@ -16,8 +16,11 @@
     <artifactId>backend-lib-queryengine-sql-parser</artifactId>
     <version>0.28.0</version>
     <name>Queryeer SQL Parser</name>
+    <description>SQL parsing for Queryeer Desktop query engines (tree-sitter): statement splitting, completion slots and symbols. Also the plugin queryengine.sql.parser</description>
 
     <properties>
+        <!-- Published to Maven Central with the plugin's release when it changed (shared/scripts/plugin-apis.mjs) -->
+        <queryeer.publish>true</queryeer.publish>
         <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
         <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
         <tree-sitter.version>0.26.6</tree-sitter.version>

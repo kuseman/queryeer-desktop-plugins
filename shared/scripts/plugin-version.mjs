@@ -2,6 +2,9 @@
 //   plugins/<name>/plugin.json             "version" (the packager names the ZIP after it)
 //   plugins/<name>/backend/pom.xml         the module's own <version> (the packager refuses a JAR with another version)
 //   plugins/<name>/frontend/package.json   "version", and its entry in the root package-lock.json
+// and, for a plugin with published APIs (plugin-apis.mjs: the engines' foundation/ and api/), each API's pom.xml or
+// package.json (and lockfile entry), and the plugin's own frontend dependency on its npm API, pinned to that version.
+// An API always carries its plugin's version; a release publishes it only when it changed.
 //
 //   node shared/scripts/plugin-version.mjs plugins/<name>                  prints the version; fails when the places disagree
 //   node shared/scripts/plugin-version.mjs plugins/<name> --expect 1.2.3   also fails unless the version is 1.2.3
@@ -11,6 +14,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findApis } from "./plugin-apis.mjs";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 const [pluginArg, option, value] = process.argv.slice(2);
@@ -24,7 +28,7 @@ if (value && !SEMVER.test(value)) {
 
 const pluginDir = resolve(repoRoot, pluginArg);
 const pluginPath = relative(repoRoot, pluginDir).replace(/\\/g, "/");
-const places = [manifestPlace(), pomPlace(), packagePlace(), lockPlace()].filter(Boolean);
+const places = [manifestPlace(), pomPlace(join(pluginDir, "backend")), packagePlace(), lockPlace(`${pluginPath}/frontend`), ...apiPlaces()].filter(Boolean);
 
 if (option === "--set") {
   for (const place of places) {
@@ -62,14 +66,48 @@ function packagePlace() {
   return existsSync(file) ? jsonPlace(file, (json) => json, "version") : undefined;
 }
 
-function lockPlace() {
+/** A workspace's entry in the root package-lock.json, by its folder (relative to the repository). */
+function lockPlace(key) {
   const file = join(repoRoot, "package-lock.json");
-  const key = `${pluginPath}/frontend`;
-  if (!existsSync(join(pluginDir, "frontend", "package.json")) || !existsSync(file)) {
+  if (!existsSync(join(repoRoot, key, "package.json")) || !existsSync(file)) {
     return undefined;
   }
   const place = jsonPlace(file, (json) => json.packages?.[key], "version");
   return { ...place, name: `${place.name} (${key})` };
+}
+
+/** The published APIs' versions (the backend's pom.xml is already a place), and the frontend's pins on its npm APIs. */
+function apiPlaces() {
+  const result = [];
+  for (const api of findApis(repoRoot, pluginPath)) {
+    if (api.kind === "maven" && api.dir !== `${pluginPath}/backend`) {
+      result.push(pomPlace(join(repoRoot, api.dir)));
+    }
+    if (api.kind === "npm") {
+      result.push(jsonPlace(join(repoRoot, api.dir, "package.json"), (json) => json, "version"), lockPlace(api.dir));
+      result.push(...pinPlaces(api.name));
+    }
+  }
+  return result;
+}
+
+/** The plugin's frontend dependency on its own npm API, pinned to the same version, in package.json and the lockfile. */
+function pinPlaces(name) {
+  const key = `${pluginPath}/frontend`;
+  const file = join(repoRoot, key, "package.json");
+  if (!existsSync(file)) {
+    return [];
+  }
+  const section = ["dependencies", "devDependencies"].find((field) => JSON.parse(readFileSync(file, "utf8"))[field]?.[name] !== undefined);
+  if (!section) {
+    return [];
+  }
+  const pin = jsonPlace(file, (json) => json[section], name);
+  const lock = jsonPlace(join(repoRoot, "package-lock.json"), (json) => json.packages?.[key]?.[section], name);
+  return [
+    { ...pin, name: `${pin.name} (${section} ${name})` },
+    { ...lock, name: `${lock.name} (${key} ${section} ${name})` }
+  ];
 }
 
 /** A "version" field in a JSON file, written back with the file's own indentation and line endings. */
@@ -94,8 +132,8 @@ function jsonPlace(file, select, field) {
 }
 
 /** The module's own <version>: the first one after </parent>, or after <artifactId> when there is no parent. */
-function pomPlace() {
-  const file = join(pluginDir, "backend", "pom.xml");
+function pomPlace(moduleDir) {
+  const file = join(moduleDir, "pom.xml");
   if (!existsSync(file)) {
     return undefined;
   }

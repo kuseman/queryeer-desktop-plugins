@@ -1,0 +1,41 @@
+name: SQL parser plugin
+
+# Builds and tests only when the SQL parser plugin (queryengine.sql.parser, also the published SQL parser library), or something it is built with, changes (the other engines' modules it builds
+# with -am included).
+# The build is plugin.yml, shared by every plugin. Its tests: backend unit tests.
+# Pushes run on master only: a branch with an open pull request is tested by the pull_request run,
+# and a branch without one can be run by hand (workflow_dispatch)
+on:
+  push:
+    branches:
+      - master
+    paths: &paths
+      - "plugins/sql-parser/**"
+      - "shared/**"
+      - "pom.xml"
+      - "mvnw"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/sql-parser.yml"
+      - ".github/workflows/plugin.yml"
+      - ".github/actions/setup-build/**"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only by default; a job that needs more asks for it
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: SQL parser plugin
+    uses: ./.github/workflows/plugin.yml
+    with:
+      plugin: sql-parser
