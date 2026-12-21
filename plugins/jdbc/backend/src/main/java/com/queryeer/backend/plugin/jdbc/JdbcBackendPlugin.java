@@ -1,5 +1,9 @@
 package com.queryeer.backend.plugin.jdbc;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -85,6 +89,26 @@ public final class JdbcBackendPlugin implements BackendPlugin
         DependencyExtension.whenDependencyActive(context, PAYLOADBUILDER_PLUGIN_ID, PAYLOADBUILDER_CATALOG_EXTENSION, new JdbcCatalogServices(runtime, provider.editorServices()));
         context.logger()
                 .info("Activated jdbc backend plugin");
+        String changelog = changelog();
+        if (changelog != null)
+        {
+            context.changelogs()
+                    .registerChangelog(descriptor.id(), changelog);
+        }
+    }
+
+    /** The plugin's CHANGELOG.md, generated from git history by the build (pom.xml), or null when it is missing. */
+    static String changelog()
+    {
+        try (InputStream stream = JdbcBackendPlugin.class.getResourceAsStream("CHANGELOG.md"))
+        {
+            return stream != null ? new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    : null;
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static long parseDurationMs(ConfigService config, String key, long defaultValue)
