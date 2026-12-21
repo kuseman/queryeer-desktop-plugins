@@ -36,7 +36,7 @@ if (manifest.backend) {
   }
   const targetDir = join(pluginDir, "backend", "target");
   const pluginJars = existsSync(targetDir)
-    ? readdirSync(targetDir).filter((f) => f.endsWith(".jar") && !f.startsWith("original-") && !f.endsWith("-sources.jar") && !f.endsWith("-tests.jar"))
+    ? readdirSync(targetDir).filter((f) => f.endsWith(".jar") && !f.startsWith("original-") && !f.endsWith("-sources.jar") && !f.endsWith("-javadoc.jar") && !f.endsWith("-tests.jar"))
     : [];
   if (pluginJars.length !== 1) {
     fail(`Expected exactly one plugin jar in ${relative(repoRoot, targetDir)}, found ${pluginJars.length}. Build the backend first.`);

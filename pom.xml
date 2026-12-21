@@ -34,6 +34,12 @@
     </repositories>
 
     <modules>
+        <!-- The engines (Queryeer's built-ins until 0.28) and their published APIs -->
+        <module>plugins/sql-parser/backend</module>
+        <module>plugins/jdbc/foundation</module>
+        <module>plugins/payloadbuilder/foundation</module>
+        <module>plugins/jdbc/backend</module>
+        <module>plugins/payloadbuilder/backend</module>
         <module>plugins/mongodb/backend</module>
         <module>plugins/kafka/backend</module>
         <module>plugins/elasticsearch/backend</module>

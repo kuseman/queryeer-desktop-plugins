@@ -1,0 +1,37 @@
+{
+  "$schema": "../../shared/schema/plugin.json.schema.v1.json",
+  "schemaVersion": 1,
+  "id": "queryengine.payloadbuilder",
+  "name": "Payloadbuilder Query Engine",
+  "version": "0.28.0",
+  "description": "Queries and joins data from several sources with payloadbuilder's SQL, with its filesystem and http catalogs",
+  "categories": [
+    "queryengine",
+    "payloadbuilder-catalog"
+  ],
+  "dependencies": [
+    {
+      "id": "queryengine.sql.parser",
+      "version": ">=0.28.0 <1.0.0"
+    }
+  ],
+  "providesCapabilities": [
+    "queryengine.execute",
+    "queryengine.invoke",
+    "queryengine.payloadbuilder.catalog"
+  ],
+  "backend": {
+    "entrypointClass": "com.queryeer.backend.plugin.payloadbuilder.PayloadbuilderBackendPlugin",
+    "exports": [
+      "com.queryeer.backend.queryengine.payloadbuilder.",
+      "se.kuseman.payloadbuilder.api."
+    ],
+    "minJavaVersion": "25",
+    "apiVersion": ">=0.28.0 <1.0.0"
+  },
+  "frontend": {
+    "entryModule": "./frontend/dist/index.js",
+    "moduleFormat": "esm",
+    "apiVersion": ">=0.28.0 <1.0.0"
+  }
+}

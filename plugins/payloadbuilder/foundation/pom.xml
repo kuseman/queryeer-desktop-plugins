@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.queryeer.plugins</groupId>
+        <artifactId>queryeer-desktop-plugins</artifactId>
+        <version>0-SNAPSHOT</version>
+        <relativePath>../../../pom.xml</relativePath>
+    </parent>
+
+    <!-- Published (Maven Central): the payloadbuilder engine's API for catalogs. Bundled and exported by the payloadbuilder plugin, with its version -->
+    <groupId>com.queryeer.backend</groupId>
+    <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
+    <version>0.28.0</version>
+    <name>Queryeer Payloadbuilder Foundation</name>
+
+    <properties>
+        <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
+        <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
+        <payloadbuilder.version>1.19.0</payloadbuilder.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.queryeer.backend</groupId>
+            <artifactId>backend-api</artifactId>
+            <version>${queryeer.backend.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>se.kuseman.payloadbuilder</groupId>
+            <artifactId>payloadbuilder-api</artifactId>
+            <version>${payloadbuilder.version}</version>
+        </dependency>
+    </dependencies>
+</project>

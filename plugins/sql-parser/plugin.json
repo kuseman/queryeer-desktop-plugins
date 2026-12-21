@@ -1,0 +1,20 @@
+{
+  "$schema": "../../shared/schema/plugin.json.schema.v1.json",
+  "schemaVersion": 1,
+  "id": "queryengine.sql.parser",
+  "name": "SQL Parser",
+  "version": "0.28.0",
+  "description": "Tree-sitter based SQL parsing for Queryeer Desktop's query engines",
+  "categories": [
+    "tool"
+  ],
+  "dependencies": [],
+  "backend": {
+    "entrypointClass": "com.queryeer.backend.plugin.sqlparser.SqlParserBackendPlugin",
+    "exports": [
+      "com.queryeer.backend.queryengine.sql.parser."
+    ],
+    "minJavaVersion": "25",
+    "apiVersion": ">=0.28.0 <1.0.0"
+  }
+}

@@ -7,8 +7,8 @@
 //
 // Checks: plugin.json at the archive root and valid against the vendored v1 schema, file name matches
 // <id>-<version>.zip, safe entry names, no backend.classpath, backend jars under lib/ (including the
-// plugin's own jar), no bundled copy of what Queryeer provides (its API, built-in engine libraries, JDBC
-// drivers), the frontend entry module exists when declared, and the .sha256 file matches.
+// plugin's own jar), no bundled copy of what Queryeer or another plugin provides (its API, the engine libraries
+// other than the plugin's own, JDBC drivers), the frontend entry module exists when declared, and the .sha256 file matches.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -79,7 +79,7 @@ if (!manifestData) {
     // A bundled copy of a class the host or another plugin provides is a different class at runtime: services are not
     // found and casts fail. JDBC drivers come from core's driver service in libShared, never from the plugin.
     for (const jar of jars) {
-      const reason = providedElsewhere(basename(jar));
+      const reason = providedElsewhere(basename(jar), manifest.id);
       if (reason) {
         problems.push(`lib/${basename(jar)} must not be bundled: ${reason}`);
       }
@@ -114,11 +114,28 @@ if (problems.length > 0) {
 }
 console.log(`verify-package: ${basename(zipPath)} OK (${names.length} entries)`);
 
-/** Why a jar must not be in a plugin's lib/, or null when it may be. */
-function providedElsewhere(jarName) {
+/** Why a jar must not be in plugin `pluginId`'s lib/, or null when it may be. */
+function providedElsewhere(jarName, pluginId) {
+  // The engine libraries, and the plugin that bundles and exports each one: any other plugin uses it from there
+  const engineLibraryOwners = [
+    [/^backend-lib-queryengine-sql-parser-/, "queryengine.sql.parser"],
+    [/^backend-lib-queryengine-jdbc-foundation-/, "queryengine.jdbc"],
+    [/^backend-lib-queryengine-payloadbuilder-foundation-/, "queryengine.payloadbuilder"],
+    // JNI: its native library loads in one class loader only (ENGINE_MOVE_SPEC D8)
+    [/^tree-sitter(-sql)?-/, "queryengine.sql.parser"],
+    [/^payloadbuilder-(api|core)-/, "queryengine.payloadbuilder"]
+  ];
+  const owner = engineLibraryOwners.find(([pattern]) => pattern.test(jarName))?.[1];
+  if (owner !== undefined) {
+    return owner === pluginId ? null : `the plugin ${owner} provides it (use provided scope)`;
+  }
+  // The JDBC engine's own schema cache is an H2 database; users' H2 connections still get their driver from libShared
+  if (pluginId === "queryengine.jdbc" && /^h2-\d/.test(jarName)) {
+    return null;
+  }
   const provided = [
-    [/^backend-(api|contract)-/, "Queryeer provides its plugin API (use provided scope)"],
-    [/^backend-lib-queryengine-/, "Queryeer's built-in query engines provide it (use provided scope)"],
+    [/^backend-(api|contract|testkit)-/, "Queryeer provides its plugin API (use provided scope; backend-testkit is for tests)"],
+    [/^backend-lib-queryengine-/, "an engine plugin provides it (use provided scope)"],
     [/^(mariadb-java-client|mysql-connector-j|postgresql|mssql-jdbc|sqlite-jdbc|ojdbc\d*|h2|duckdb_jdbc)-\d/, "JDBC drivers are installed by Queryeer's driver service into libShared"]
   ];
   return provided.find(([pattern]) => pattern.test(jarName))?.[1] ?? null;

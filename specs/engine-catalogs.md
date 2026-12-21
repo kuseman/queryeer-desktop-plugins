@@ -123,6 +123,8 @@ Then:
 The alternative was bundling the whole jar with exclusions in every contributor; it duplicates the jar and needs exclusion lists.
 
 **For the built-in JDBC catalog** (decided: the bridge, §5):
+
+> **Reversed 2026-12-20** (Queryeer's ENGINE_MOVE_SPEC D10): with the JDBC engine a plugin of this repository, the bridge `queryengine.payloadbuilder.jdbc` goes away. The `jdbc` catalog is part of [`plugins/jdbc`](../plugins/jdbc/README.md), behind an optional dependency on payloadbuilder, as MongoDB, Kafka and Elasticsearch have theirs.
 - **Bridge:** a small built-in backend plugin `queryengine.payloadbuilder.jdbc` that requires both `queryengine.jdbc` and `queryengine.payloadbuilder`. It mirrors the frontend's existing `core.queryengine.payloadbuilder.jdbc`. No optional dependency and no lazy-class pattern are needed. It is skipped when either side is missing.
 - **In `queryengine.jdbc`:** with an optional dependency on payloadbuilder, as the external plugins will do.
 
@@ -200,7 +202,7 @@ Steps 1 and 2 go into 0.21 together. They don't wait for the payloadbuilder rele
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | How catalog implementations reach the contributing plugin (§3.4) | **Decided 2026-11-19:** split `payloadbuilder-catalog` upstream first |
-| 2 | Built-in JDBC catalog: a bridge plugin or an optional dependency in `queryengine.jdbc` (§3.4) | **Decided 2026-11-19:** a bridge plugin, `queryengine.payloadbuilder.jdbc` |
+| 2 | Built-in JDBC catalog: a bridge plugin or an optional dependency in `queryengine.jdbc` (§3.4) | **Decided 2026-11-19:** a bridge plugin, `queryengine.payloadbuilder.jdbc`. **Reversed 2026-12-20:** the catalog is part of `plugins/jdbc` (Queryeer's ENGINE_MOVE_SPEC D10) |
 | 3 | An optional dependency whose range doesn't match: treat it as absent, or skip the plugin (§3.1) | **Decided 2026-11-19:** absent, with a warning |
 | 4 | A helper so plugins can test for an optional dependency without touching its types (§3.1) | **Decided 2026-11-19:** yes, in `backend-api` |
 | 5 | The SQL parser plugin's id | **Decided 2026-11-19:** `queryengine.sql.parser` |

@@ -4,6 +4,9 @@ Verified plugins for [Queryeer Desktop](https://github.com/kuseman/queryeer-desk
 
 | Plugin | ID | Folder | Status |
 |---|---|---|---|
+| JDBC Query Engine | `queryengine.jdbc` | [`plugins/jdbc`](plugins/jdbc/README.md) | In development: Queryeer's JDBC engine, moved out of its core (Queryeer 0.29), with payloadbuilder's jdbc catalog |
+| Payloadbuilder Query Engine | `queryengine.payloadbuilder` | [`plugins/payloadbuilder`](plugins/payloadbuilder/README.md) | In development: Queryeer's payloadbuilder engine, with its filesystem and http catalogs, moved out of its core (Queryeer 0.29) |
+| SQL Parser | `queryengine.sql.parser` | [`plugins/sql-parser`](plugins/sql-parser/README.md) | In development: the engines' SQL parser, moved out of Queryeer's core (Queryeer 0.29) |
 | MongoDB | `com.queryeer.mongodb` | [`plugins/mongodb`](plugins/mongodb/README.md) | Released: native MongoDB query engine |
 | MySQL and MariaDB | `com.queryeer.jdbc.mysql` | [`plugins/mysql`](plugins/mysql/README.md) | Released: dialect for Queryeer's JDBC engine |
 | SQLite | `com.queryeer.jdbc.sqlite` | [`plugins/sqlite`](plugins/sqlite/README.md) | Released: dialect for Queryeer's JDBC engine, moved out of Queryeer's core (Queryeer 0.24) |
@@ -23,9 +26,12 @@ Verified plugins live in one shared repository:
 ```text
 queryeer-desktop-plugins/
   pom.xml               shared Maven parent; lists every plugin backend as a module
-  package.json          npm workspaces (plugins/*/frontend) and scripts per plugin (<plugin>:test, :package, :smoke)
+  package.json          npm workspaces (plugins/*/frontend, plugins/*/api) and scripts per plugin (<plugin>:test, :package, :smoke)
   mvnw, .mvn/           Maven wrapper
   plugins/
+    jdbc/               the JDBC engine: plugin.json, backend/, frontend/, README, and its published APIs foundation/ (Maven) and api/ (npm)
+    payloadbuilder/     the payloadbuilder engine; the same layout as jdbc/
+    sql-parser/         the engines' SQL parser, backend only (backend/ is also the published library)
     mongodb/            plugin.json, backend/ (Maven module), frontend/ (npm workspace), README
     mysql/              MySQL and MariaDB dialect for the JDBC engine; same layout
     sqlite/             SQLite dialect for the JDBC engine, moved out of core; same layout
