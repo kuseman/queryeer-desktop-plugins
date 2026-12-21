@@ -26,8 +26,9 @@ let disposables: Disposable[] = [];
 export const kafkaPlugin: ExternalPlugin = {
   manifest: {
     kind: "feature",
-    // Payloadbuilder is optional: with it, the plugin's connections serve its kafka catalog
-    dependencies: ["core.settings", { id: PAYLOADBUILDER_PLUGIN_ID, optional: true }]
+    // Payloadbuilder is required while the kafka catalog is all this plugin does (it gets its own features later, then
+    // optional again): the plugin's connections serve that catalog
+    dependencies: ["core.settings", PAYLOADBUILDER_PLUGIN_ID]
   },
 
   activate: (context) => {

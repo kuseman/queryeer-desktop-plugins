@@ -11,7 +11,7 @@ Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog ove
   - passwords and JAAS configurations are kept in the Queryeer vault, never in settings;
   - **Test connection** asks the cluster for its id and brokers, also for a connection that isn't saved yet.
 - **"Add a Kafka Connection..."** in the welcome page's Connect section (Queryeer 0.26) while there are no connections; it opens the connection settings.
-- **The `kafka` payloadbuilder catalog**, when payloadbuilder is installed (an optional dependency). It replaces Queryeer's built-in one (since Queryeer 0.24 it is the only one), so files that use the `kafka` catalog keep working after picking one of the plugin's connections. Its table options, such as `mode`, `start` and `format` in `WITH (...)`, are completed with their values and hovered (Queryeer 0.27, payloadbuilder 1.19).
+- **The `kafka` payloadbuilder catalog**, which needs payloadbuilder installed (a required dependency until the plugin has features of its own beside the catalog). It replaces Queryeer's built-in one (since Queryeer 0.24 it is the only one), so files that use the `kafka` catalog keep working after picking one of the plugin's connections. Its table options, such as `mode`, `start` and `format` in `WITH (...)`, are completed with their values and hovered (Queryeer 0.27, payloadbuilder 1.19).
   - The catalog panel picks the connection and, optionally, a topic. **Reload topics** lists the cluster's topics.
   - Tables: `kafka#topic.<name>` (or `kafka#topic` with the panel's topic), `kafka#metadata.topics`, `kafka#metadata.partitions` and the other tables of payloadbuilder's kafka catalog.
   - Table completion and hover come from the catalog's system tables.
