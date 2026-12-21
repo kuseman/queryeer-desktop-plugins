@@ -20,7 +20,7 @@
         <!-- The plugin owns the client version; the same as payloadbuilder's kafka catalog is built with -->
         <kafka.clients.version>3.9.2</kafka.clients.version>
         <!-- The Queryeer host APIs it builds against: 0.23 for its own backend actions (BackendPluginContext.actions()) -->
-        <queryeer.backend.version>0.27.0</queryeer.backend.version>
+        <queryeer.backend.version>0.28.0</queryeer.backend.version>
         <!-- The payloadbuilder kafka catalog it bundles -->
         <payloadbuilder.version>1.19.0</payloadbuilder.version>
     </properties>

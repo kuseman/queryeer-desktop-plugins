@@ -30,7 +30,7 @@ let disposables: Disposable[] = [];
 export const sqlitePlugin: ExternalPlugin = {
   manifest: {
     kind: "feature",
-    dependencies: ["core.queryengine.jdbc"]
+    dependencies: ["queryengine.jdbc"]
   },
 
   activate: (context) => {

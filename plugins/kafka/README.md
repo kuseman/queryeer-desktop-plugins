@@ -1,6 +1,6 @@
 # Queryeer Kafka Plugin
 
-Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.27: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`), 0.26 for its entry on the welcome page, and 0.27 for payloadbuilder's catalog service (`PAYLOADBUILDER_SERVICE`).
+Kafka connections for Queryeer Desktop, and payloadbuilder's `kafka` catalog over them. Plugin id `com.queryeer.kafka`. Needs Queryeer 0.29, where payloadbuilder is a plugin (`queryengine.payloadbuilder` 0.28.0 or later); 0.3.0 runs on 0.27: 0.23 for its own backend actions (`context.actions()` / `context.backend.invoke`), 0.26 for its entry on the welcome page, and 0.27 for payloadbuilder's catalog service (`PAYLOADBUILDER_SERVICE`).
 
 ## What it adds
 
@@ -36,9 +36,9 @@ From the repository root (requires Java 25, Node 20+, and Docker for the Testcon
 | `npm run kafka:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.kafka-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.kafka-<version>/` |
 | `npm run kafka:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `kafka:package` once first |
 
-- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.27.0 from Maven Central (its own `queryeer.backend.version` in `backend/pom.xml`), and its `payloadbuilder.version` (1.19.0) for the bundled `payloadbuilder-catalog-kafka`. A 1.19 catalog needs Queryeer 0.27's payloadbuilder: it reads its table options (`WITH (mode = …)`) through API classes that 0.26 doesn't have.
+- **Versions it builds against:** `backend-api` and the payloadbuilder foundation 0.28.0 (its own `queryeer.backend.version` in `backend/pom.xml`; in this repository the foundation is the payloadbuilder plugin's module), and its `payloadbuilder.version` (1.19.0) for the bundled `payloadbuilder-catalog-kafka`. A 1.19 catalog needs Queryeer 0.27's payloadbuilder: it reads its table options (`WITH (mode = …)`) through API classes that 0.26 doesn't have.
 - **Bundled:** `kafka-clients` (`kafka.clients.version`, the version payloadbuilder's catalog is built with), the catalog and its libraries, and `avro` for Avro and schema-registry topics.
-- **`@queryeer/api` and `@queryeer/payloadbuilder-api` 0.27** from npm. The catalog types come from the engine package.
+- **`@queryeer/api` 0.28** from npm and the payloadbuilder plugin's `@queryeer/payloadbuilder-api` workspace. The catalog types come from the engine package.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **Development loop:** as for the [MongoDB plugin](../mongodb/README.md#building), with `QUERYEER_DEV_PLUGINS` pointing at the unpacked folder.
 - **A local Kafka to try it on:** `sh plugins/kafka/scripts/local-kafka.sh start`, then `seed` for the topics `orders` (3 partitions, keys and headers), `payments` and `customers`, and a consumer group `billing` part way into `orders`. `status` lists them, `stop` keeps the data, `rm` removes it. Connect with `localhost:9092` and `PLAINTEXT`.

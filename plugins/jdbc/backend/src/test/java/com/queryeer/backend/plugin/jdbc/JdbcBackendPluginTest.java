@@ -28,6 +28,7 @@ import com.queryeer.backend.api.EventBus;
 import com.queryeer.backend.api.FileSessionHandlerRegistry;
 import com.queryeer.backend.api.LoggerService;
 import com.queryeer.backend.api.PayloadMapper;
+import com.queryeer.backend.api.PluginDescriptor;
 import com.queryeer.backend.api.PluginServiceRegistry;
 import com.queryeer.backend.api.QueryEngineProvider;
 import com.queryeer.backend.api.QueryEngineRegistry;
@@ -38,6 +39,8 @@ import com.queryeer.backend.testkit.TestPayloadMapper;
 
 class JdbcBackendPluginTest
 {
+    private static final PluginDescriptor DESCRIPTOR = new PluginDescriptor("queryengine.jdbc", "JDBC Query Engine", "test", List.of(), List.of(), List.of(), Map.of(), List.of());
+
     @Test
     void invokeConnectionSetupReturnsSimpleFields()
     {
@@ -60,7 +63,7 @@ class JdbcBackendPluginTest
         JdbcBackendPlugin plugin = new JdbcBackendPlugin();
         RecordingQueryEngineRegistry engines = new RecordingQueryEngineRegistry();
         TestPluginContext context = new TestPluginContext(engines, new RecordingFileSessionHandlerRegistry(), defaultConnectionsConfigService());
-        plugin.activate(context, null);
+        plugin.activate(context, DESCRIPTOR);
         JdbcConnectionSetupDefinition setup = new JdbcConnectionSetupDefinition(List.of(new com.queryeer.backend.queryengine.jdbc.setup.JdbcConnectionFieldDefinition("host", "Host",
                 com.queryeer.backend.queryengine.jdbc.setup.JdbcConnectionFieldType.TEXT, true, null, List.of(), null, null)));
         context.services()
@@ -147,7 +150,7 @@ class JdbcBackendPluginTest
         RecordingEventBus events = new RecordingEventBus();
         plugin.activate(new TestPluginContext(engines, fileSessions, defaultConnectionsConfigService(), (_, _) ->
         {
-        }, events), null);
+        }, events), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         String jdbcUrl = "jdbc:h2:mem:test_refresh_open;DB_CLOSE_DELAY=-1";
@@ -528,7 +531,7 @@ class JdbcBackendPluginTest
         JdbcBackendPlugin plugin = new JdbcBackendPlugin();
         RecordingQueryEngineRegistry engines = new RecordingQueryEngineRegistry();
         RecordingFileSessionHandlerRegistry fileSessions = new RecordingFileSessionHandlerRegistry();
-        plugin.activate(new TestPluginContext(engines, fileSessions), null);
+        plugin.activate(new TestPluginContext(engines, fileSessions), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         RecordingPublisher createPublisher = new RecordingPublisher();
@@ -553,7 +556,7 @@ class JdbcBackendPluginTest
         JdbcBackendPlugin plugin = new JdbcBackendPlugin();
         RecordingQueryEngineRegistry engines = new RecordingQueryEngineRegistry();
         RecordingFileSessionHandlerRegistry fileSessions = new RecordingFileSessionHandlerRegistry();
-        plugin.activate(new TestPluginContext(engines, fileSessions), null);
+        plugin.activate(new TestPluginContext(engines, fileSessions), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         RecordingPublisher createPublisher = new RecordingPublisher();
@@ -580,7 +583,7 @@ class JdbcBackendPluginTest
         RecordingFileSessionHandlerRegistry fileSessions = new RecordingFileSessionHandlerRegistry();
         RecordingScheduler scheduler = new RecordingScheduler();
 
-        plugin.activate(new TestPluginContext(engines, fileSessions, _ -> "1000", scheduler), null);
+        plugin.activate(new TestPluginContext(engines, fileSessions, _ -> "1000", scheduler), DESCRIPTOR);
 
         Assertions.assertTrue(scheduler.scheduledNames.contains("jdbc.file-session-reaper"));
         Assertions.assertTrue(scheduler.scheduledNames.contains("jdbc.schema-crawl-startup"));
@@ -596,7 +599,7 @@ class JdbcBackendPluginTest
 
         plugin.activate(new TestPluginContext(engines, fileSessions, key -> "queryeer.jdbc.schemaCache.dir".equals(key) ? Path.of("target", "test-work", "jdbc-schema-cache", "schedule")
                 .toString()
-                : null, scheduler), null);
+                : null, scheduler), DESCRIPTOR);
 
         Assertions.assertTrue(scheduler.scheduledNames.contains("jdbc.schema-crawl-startup"));
     }
@@ -619,7 +622,7 @@ class JdbcBackendPluginTest
                     ]
                 }
                 """);
-        plugin.activate(new TestPluginContext(engines, fileSessions, configService), null);
+        plugin.activate(new TestPluginContext(engines, fileSessions, configService), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         RecordingPublisher publisher = new RecordingPublisher();
@@ -675,7 +678,7 @@ class JdbcBackendPluginTest
             {
                 return baseConfigService.materializeSecrets(payload);
             }
-        }, scheduler, events), null);
+        }, scheduler, events), DESCRIPTOR);
 
         scheduler.run("jdbc.schema-crawl-startup");
 
@@ -745,7 +748,7 @@ class JdbcBackendPluginTest
 
         ConfigService configService = defaultConnectionsConfigService();
 
-        plugin.activate(new TestPluginContext(engines, fileSessions, configService), null);
+        plugin.activate(new TestPluginContext(engines, fileSessions, configService), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         RecordingPublisher publisher = new RecordingPublisher();
@@ -776,7 +779,7 @@ class JdbcBackendPluginTest
         RecordingEventBus events = new RecordingEventBus();
         plugin.activate(new TestPluginContext(engines, fileSessions, defaultConnectionsConfigService(), (_, _) ->
         {
-        }, events), null);
+        }, events), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         // Use the same H2 URL that jdbc-refresh-open is configured with
@@ -818,7 +821,7 @@ class JdbcBackendPluginTest
         RecordingEventBus events = new RecordingEventBus();
         plugin.activate(new TestPluginContext(engines, fileSessions, defaultConnectionsConfigService(), (_, _) ->
         {
-        }, events), null);
+        }, events), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         String jdbcUrl = "jdbc:h2:mem:test_refresh_open;DB_CLOSE_DELAY=-1";
@@ -856,7 +859,7 @@ class JdbcBackendPluginTest
         RecordingEventBus events = new RecordingEventBus();
         plugin.activate(new TestPluginContext(engines, fileSessions, defaultConnectionsConfigService(), (_, _) ->
         {
-        }, events), null);
+        }, events), DESCRIPTOR);
         QueryEngineProvider provider = engines.provider;
 
         String jdbcUrl = "jdbc:h2:mem:test_refresh_open;DB_CLOSE_DELAY=-1";
@@ -903,7 +906,7 @@ class JdbcBackendPluginTest
     {
         JdbcBackendPlugin plugin = new JdbcBackendPlugin();
         RecordingQueryEngineRegistry registry = new RecordingQueryEngineRegistry();
-        plugin.activate(new TestPluginContext(registry, new RecordingFileSessionHandlerRegistry(), configService), null);
+        plugin.activate(new TestPluginContext(registry, new RecordingFileSessionHandlerRegistry(), configService), DESCRIPTOR);
         return registry.provider;
     }
 

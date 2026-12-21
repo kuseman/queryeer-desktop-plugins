@@ -1,6 +1,6 @@
 # Queryeer PostgreSQL Plugin
 
-A PostgreSQL dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.postgres`; it depends on `queryengine.jdbc` 0.27.0 or later, whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in PostgreSQL dialect), and on `queryengine.sql.parser`, which splits a script into statements.
+A PostgreSQL dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.postgres`; it depends on `queryengine.jdbc` 0.28.0 or later (the JDBC Query Engine plugin, so Queryeer 0.29 or later), whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in PostgreSQL dialect), and on `queryengine.sql.parser`, which splits a script into statements.
 
 ## What it adds
 
@@ -27,7 +27,7 @@ From the repository root (requires Java 25 and Node 20+; the tests that need a s
 | `npm run postgres:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.jdbc.postgres-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.jdbc.postgres-<version>/` |
 | `npm run postgres:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `postgres:package` once first |
 
-- **Versions it builds against:** `backend-api`, `backend-contract`, and the `provided` JDBC foundation and SQL parser, at Queryeer 0.24.0 (`queryeer.backend.version` in `backend/pom.xml`).
+- **Versions it builds against:** `backend-api`, `backend-contract`, and the `provided` JDBC foundation and SQL parser, at 0.28.0 (`queryeer.backend.version` in `backend/pom.xml`; in this repository the foundation and parser are the engine plugins' modules).
 - **Jackson 3** (`jackson-databind`) reads `EXPLAIN`'s JSON and is bundled in `lib/`: Queryeer does not offer its own Jackson to plugins. tree-sitter is a test dependency only; at runtime the parser comes from `queryengine.sql.parser`.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **The changelog** is generated from the commits that touch `plugins/postgres`, as for the [MongoDB plugin](../mongodb/README.md#building), which also describes the development loop with `QUERYEER_DEV_PLUGINS`.

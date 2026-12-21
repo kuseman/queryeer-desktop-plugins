@@ -18,7 +18,7 @@
 
     <properties>
         <!-- The JDBC foundation's API this plugin uses: 0.24 for JdbcDialect.beginStatement (streaming) and statement offsets (plan-run error positions) -->
-        <queryeer.backend.version>0.24.0</queryeer.backend.version>
+        <queryeer.backend.version>0.28.0</queryeer.backend.version>
         <!-- Reads EXPLAIN's JSON. Bundled: Queryeer does not offer its own Jackson to plugins -->
         <jackson.version>3.1.4</jackson.version>
         <!-- The SQL parser's implementation, which queryengine.sql.parser bundles at runtime. Tests only -->

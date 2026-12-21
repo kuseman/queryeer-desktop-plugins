@@ -18,7 +18,7 @@
 
     <properties>
         <!-- The JDBC foundation's API this plugin uses; the code is unchanged from core 0.24 except for plan-run error lines (SqlServerQueryExecutor.PlanStatementException) -->
-        <queryeer.backend.version>0.23.0</queryeer.backend.version>
+        <queryeer.backend.version>0.28.0</queryeer.backend.version>
         <!-- The driver is never bundled: core's driver service downloads it into libShared. Tests only -->
         <mssql.jdbc.version>13.2.1.jre11</mssql.jdbc.version>
         <mockito.version>5.23.0</mockito.version>

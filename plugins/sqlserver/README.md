@@ -1,6 +1,6 @@
 # Queryeer SQL Server Plugin
 
-A SQL Server dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlserver`; it depends on `queryengine.jdbc` 0.27.0 or later, whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in SQL Server dialect).
+A SQL Server dialect for Queryeer Desktop's built-in JDBC query engine, moved out of Queryeer's core. Plugin id `com.queryeer.jdbc.sqlserver`; it depends on `queryengine.jdbc` 0.28.0 or later (the JDBC Query Engine plugin, so Queryeer 0.29 or later), whose JDBC service (`JDBC_SERVICE`) it registers its dialect and tree actions with (0.24.0 was the first Queryeer without a built-in SQL Server dialect).
 
 ## What it adds
 
@@ -36,6 +36,6 @@ From the repository root (requires Java 25 and Node 20+; the container tests nee
 | `npm run sqlserver:package` | Builds the backend and the frontend, then assembles and verifies `dist/com.queryeer.jdbc.sqlserver-<version>.zip`, its `.sha256`, and the unpacked folder `dist/com.queryeer.jdbc.sqlserver-<version>/` |
 | `npm run sqlserver:dev` | Frontend watch mode: rebuilds on save into the unpacked folder. Run `sqlserver:package` once first |
 
-- **Versions it builds against:** `backend-api`, `backend-contract`, and the `provided` JDBC foundation, at Queryeer 0.23.0 (`queryeer.backend.version` in `backend/pom.xml`). It bundles nothing else.
+- **Versions it builds against:** `backend-api`, `backend-contract`, and the `provided` JDBC foundation, at 0.28.0 (`queryeer.backend.version` in `backend/pom.xml`). It bundles nothing else.
 - **The plugin version** lives in `plugin.json`, the `<version>` in `backend/pom.xml` and `frontend/package.json`. `shared/scripts/plugin-version.mjs` checks that they match.
 - **The changelog** is generated from the commits that touch `plugins/sqlserver`, as for the [MongoDB plugin](../mongodb/README.md#building), which also describes the development loop with `QUERYEER_DEV_PLUGINS`.
