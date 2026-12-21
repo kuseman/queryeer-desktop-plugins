@@ -11,6 +11,9 @@ on:
       - master
     paths: &paths
       - "plugins/sqlserver/**"
+      # The engine API and foundation it builds against, in this repository
+      - "plugins/jdbc/api/**"
+      - "plugins/jdbc/foundation/**"
       - "shared/**"
       - "pom.xml"
       - "mvnw"

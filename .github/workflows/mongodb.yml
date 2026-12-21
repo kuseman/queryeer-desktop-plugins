@@ -11,6 +11,9 @@ on:
       - master
     paths: &paths
       - "plugins/mongodb/**"
+      # The engine API and foundation it builds against, in this repository
+      - "plugins/payloadbuilder/api/**"
+      - "plugins/payloadbuilder/foundation/**"
       - "shared/**"
       - "pom.xml"
       - "mvnw"

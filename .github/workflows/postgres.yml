@@ -11,6 +11,10 @@ on:
       - master
     paths: &paths
       - "plugins/postgres/**"
+      # The engine API and foundation it builds against, in this repository
+      - "plugins/jdbc/api/**"
+      - "plugins/jdbc/foundation/**"
+      - "plugins/sql-parser/backend/**"
       - "shared/**"
       - "pom.xml"
       - "mvnw"
