@@ -55,13 +55,21 @@ final class SqlServerShowPlanGraphConverter
             List<EdgeDraft> edgeDrafts = new ArrayList<>();
             List<SpoolTargetDraft> spoolTargetDrafts = new ArrayList<>();
             Element rootRelOp = firstElement(document.getDocumentElement(), "RelOp");
+            // The statement whose plan is drawn: the first with a plan. A batch's estimated plan has all its statements in one document
+            Element queryPlan = rootRelOp == null ? null
+                    : enclosingQueryPlan(rootRelOp);
             if (rootRelOp != null)
             {
-                appendRelOp(rootRelOp, null, true, numberAttr(rootRelOp, "EstimatedTotalSubtreeCost"), missingIndexProperties(document), vertices, edgeDrafts, spoolTargetDrafts);
+                List<String> rootWarnings = queryPlan == null ? List.of()
+                        : statementLevelWarnings(queryPlan);
+                appendRelOp(rootRelOp, null, true, numberAttr(rootRelOp, "EstimatedTotalSubtreeCost"), missingIndexProperties(document), rootWarnings, vertices, edgeDrafts, spoolTargetDrafts);
             }
             List<GraphEdge> edges = buildEdges(edgeDrafts);
             edges.addAll(buildSpoolTargetEdges(spoolTargetDrafts, vertices));
-            return new GraphDocument(graphId, "SQL Server Query Plan", null, new GraphLayoutOptions("right-left", 110, 80), vertices, edges);
+            List<GraphProperty> statement = queryPlan == null ? List.of()
+                    : statementProperties(queryPlan);
+            return new GraphDocument(graphId, "SQL Server Query Plan", null, new GraphLayoutOptions("right-left", 110, 80), vertices, edges, statement.isEmpty() ? null
+                    : List.of(new GraphPropertyGroup("statement", "Statement", statement)));
         }
         catch (Exception e)
         {
@@ -69,8 +77,8 @@ final class SqlServerShowPlanGraphConverter
         }
     }
 
-    private static String appendRelOp(Element relOp, String parentId, boolean root, Double planCost, List<GraphProperty> missingIndexProperties, List<GraphVertex> vertices, List<EdgeDraft> edges,
-            List<SpoolTargetDraft> spoolTargets)
+    private static String appendRelOp(Element relOp, String parentId, boolean root, Double planCost, List<GraphProperty> missingIndexProperties, List<String> statementWarnings,
+            List<GraphVertex> vertices, List<EdgeDraft> edges, List<SpoolTargetDraft> spoolTargets)
     {
         final String nodeId = attr(relOp, "NodeId");
         final String id = nodeId.isBlank() ? "relop-" + vertices.size()
@@ -84,6 +92,8 @@ final class SqlServerShowPlanGraphConverter
         final boolean parallel = booleanAttr(relOp, "Parallel");
         final String targetNodeId = firstAttributeWithinRelOp(relOp, List.of("TargetNodeId", "TargetNodeID", "PrimaryNodeId", "PrimaryNodeID"));
         final List<String> warnings = warningSummaries(relOp);
+        // The statement's own warnings (QueryPlan/Warnings, e.g. an implicit conversion) have no operator: shown on the root
+        warnings.addAll(statementWarnings);
         if (root
                 && !missingIndexProperties.isEmpty())
         {
@@ -131,7 +141,7 @@ final class SqlServerShowPlanGraphConverter
 
         for (Element child : directChildRelOps(relOp))
         {
-            appendRelOp(child, id, false, planCost, List.of(), vertices, edges, spoolTargets);
+            appendRelOp(child, id, false, planCost, List.of(), List.of(), vertices, edges, spoolTargets);
         }
         return id;
     }
@@ -275,6 +285,8 @@ final class SqlServerShowPlanGraphConverter
         addNumberProperty(properties, "actualRewinds", "Actual rewinds", runtimeCounterSum(relOp, "ActualRewinds"), null, false);
         addNumberProperty(properties, "actualElapsedMs", "Actual elapsed", runtimeCounterSum(relOp, "ActualElapsedms"), "ms", false);
         addNumberProperty(properties, "actualCpuMs", "Actual CPU", runtimeCounterSum(relOp, "ActualCPUms"), "ms", false);
+        addNumberProperty(properties, "actualLogicalReads", "Actual logical reads", runtimeCounterSum(relOp, "ActualLogicalReads"), null, false);
+        addNumberProperty(properties, "actualPhysicalReads", "Actual physical reads", runtimeCounterSum(relOp, "ActualPhysicalReads"), null, false);
         addNumberProperty(properties, "runtimeThreadCount", "Runtime threads", counters.isEmpty() ? null
                 : (double) counters.size(), null, counters.size() > 1);
         for (Element counter : counters)
@@ -489,18 +501,7 @@ final class SqlServerShowPlanGraphConverter
 
     private static Double runtimeCounterSum(Element relOp, String name)
     {
-        List<Element> counters = runtimeCounters(relOp);
-        Double sum = null;
-        for (Element counter : counters)
-        {
-            Double value = parseDouble(attr(counter, name));
-            if (value != null)
-            {
-                sum = (sum == null ? 0D
-                        : sum) + value;
-            }
-        }
-        return sum;
+        return counterSum(runtimeCounters(relOp), name);
     }
 
     private static List<Element> runtimeCounters(Element relOp)
@@ -688,23 +689,264 @@ final class SqlServerShowPlanGraphConverter
         List<String> warnings = new ArrayList<>();
         for (Element warning : directChildElements(relOp, "Warnings"))
         {
-            for (String name : List.of("NoJoinPredicate", "ColumnsWithNoStatistics", "SpillToTempDb", "PlanAffectingConvert", "Wait"))
-            {
-                String value = attr(warning, name);
-                if (!value.isBlank()
-                        && !"false".equalsIgnoreCase(value))
-                {
-                    warnings.add(name + ("true".equalsIgnoreCase(value) ? ""
-                            : ": " + value));
-                }
-            }
-            String text = compactText(warning.getTextContent());
-            if (!text.isBlank())
-            {
-                warnings.add(truncate(text, 180));
-            }
+            warnings.addAll(warningTexts(warning));
         }
         return warnings;
+    }
+
+    /** The statement's own warnings: those of its {@code QueryPlan}, which no operator has. */
+    private static List<String> statementLevelWarnings(Element queryPlan)
+    {
+        List<String> warnings = new ArrayList<>();
+        for (Element warning : directChildElements(queryPlan, "Warnings"))
+        {
+            warnings.addAll(warningTexts(warning));
+        }
+        return warnings;
+    }
+
+    /**
+     * A {@code Warnings} element as readable lines: its flags (e.g. {@code NoJoinPredicate}) and its child elements (e.g. {@code PlanAffectingConvert}, {@code SpillToTempDb},
+     * {@code SortSpillDetails}, {@code MemoryGrantWarning}), worded like SQL Server Management Studio's.
+     */
+    private static List<String> warningTexts(Element warnings)
+    {
+        List<String> texts = new ArrayList<>();
+        NamedNodeMap attributes = warnings.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++)
+        {
+            Node attribute = attributes.item(i);
+            String name = attribute.getNodeName();
+            String value = attribute.getNodeValue();
+            if (name.startsWith("xmlns")
+                    || value == null
+                    || value.isBlank()
+                    || "false".equalsIgnoreCase(value)
+                    || "0".equals(value))
+            {
+                continue;
+            }
+            String label = warningFlagLabel(name);
+            texts.add("true".equalsIgnoreCase(value)
+                    || "1".equals(value) ? label
+                            : label + ": " + value);
+        }
+        NodeList children = warnings.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++)
+        {
+            if (children.item(i) instanceof Element child)
+            {
+                String text = warningElementText(child);
+                if (!text.isBlank())
+                {
+                    texts.add(truncate(text, 300));
+                }
+            }
+        }
+        if (texts.isEmpty())
+        {
+            String text = compactText(warnings.getTextContent());
+            if (!text.isBlank())
+            {
+                texts.add(truncate(text, 300));
+            }
+        }
+        return texts;
+    }
+
+    private static String warningFlagLabel(String name)
+    {
+        return switch (name)
+        {
+            case "NoJoinPredicate" -> "No join predicate";
+            case "SpatialGuess" -> "Spatial guess";
+            case "UnmatchedIndexes" -> "Unmatched indexes";
+            case "FullUpdateForOnlineIndexBuild" -> "Full update for online index build";
+            default -> name;
+        };
+    }
+
+    private static String warningElementText(Element warning)
+    {
+        return switch (warning.getLocalName())
+        {
+            case "PlanAffectingConvert" -> "Type conversion in expression (" + attr(warning, "Expression") + ") may affect \"" + attr(warning, "ConvertIssue") + "\" in query plan choice";
+            case "SpillToTempDb" -> "Spilled to tempdb" + joinedDetails(detail("spill level", attr(warning, "SpillLevel")), detail("spilled threads", attr(warning, "SpilledThreadCount")));
+            case "SortSpillDetails" -> spillDetails("Sort", warning);
+            case "HashSpillDetails" -> spillDetails("Hash", warning);
+            case "ExchangeSpillDetails" -> "Exchange wrote " + attr(warning, "WritesToTempDb") + " pages to tempdb";
+            case "ColumnsWithNoStatistics" -> "Columns with no statistics: " + String.join(", ", columnReferences(warning));
+            case "ColumnsWithStaleStatistics" -> "Columns with stale statistics: " + String.join(", ", columnReferences(warning));
+            case "Wait" -> "Wait " + attr(warning, "WaitType") + joinedDetails(detail("", attr(warning, "WaitTime").isBlank() ? ""
+                    : attr(warning, "WaitTime") + " ms"));
+            case "MemoryGrantWarning" -> (attr(warning, "GrantWarningKind").isBlank() ? "Memory grant warning"
+                    : attr(warning, "GrantWarningKind")) + joinedDetails(detail("requested", kb(attr(warning, "RequestedMemory"))), detail("granted", kb(attr(warning, "GrantedMemory"))),
+                            detail("used", kb(attr(warning, "MaxUsedMemory"))));
+            default -> genericWarningText(warning);
+        };
+    }
+
+    private static String spillDetails(String operator, Element warning)
+    {
+        return operator + " wrote " + attr(warning, "WritesToTempDb") + " pages to and read " + attr(warning, "ReadsFromTempDb") + " pages from tempdb"
+               + joinedDetails(detail("granted", kb(attr(warning, "GrantedMemoryKb"))), detail("used", kb(attr(warning, "UsedMemoryKb"))));
+    }
+
+    private static String genericWarningText(Element warning)
+    {
+        List<String> details = new ArrayList<>();
+        NamedNodeMap attributes = warning.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++)
+        {
+            Node attribute = attributes.item(i);
+            if (!attribute.getNodeName()
+                    .startsWith("xmlns"))
+            {
+                details.add(attribute.getNodeName() + "=" + attribute.getNodeValue());
+            }
+        }
+        String text = compactText(warning.getTextContent());
+        if (!text.isBlank())
+        {
+            details.add(text);
+        }
+        return details.isEmpty() ? warning.getLocalName()
+                : warning.getLocalName() + ": " + String.join(", ", details);
+    }
+
+    private static String kb(String value)
+    {
+        return value.isBlank() ? ""
+                : value + " KB";
+    }
+
+    private static String detail(String label, String value)
+    {
+        if (value.isBlank())
+        {
+            return "";
+        }
+        return label.isBlank() ? value
+                : label + " " + value;
+    }
+
+    private static String joinedDetails(String... details)
+    {
+        List<String> present = new ArrayList<>();
+        for (String detail : details)
+        {
+            if (!detail.isBlank())
+            {
+                present.add(detail);
+            }
+        }
+        return present.isEmpty() ? ""
+                : " (" + String.join(", ", present) + ")";
+    }
+
+    /** The {@code QueryPlan} a RelOp belongs to; null for a document without one. */
+    private static Element enclosingQueryPlan(Element relOp)
+    {
+        Node node = relOp.getParentNode();
+        while (node instanceof Element element)
+        {
+            if ("QueryPlan".equals(element.getLocalName()))
+            {
+                return element;
+            }
+            node = element.getParentNode();
+        }
+        return null;
+    }
+
+    /**
+     * The statement totals Compare Query Plans shows above the plans (group {@code statement}, Queryeer 0.28's well-known ids). Only what the plan has: a missing element or attribute
+     * gives no property, never 0.
+     */
+    private static List<GraphProperty> statementProperties(Element queryPlan)
+    {
+        List<GraphProperty> properties = new ArrayList<>();
+        Element timeStats = directChildElements(queryPlan, "QueryTimeStats").stream()
+                .findFirst()
+                .orElse(null);
+        List<Element> counters = descendants(queryPlan, "RunTimeCountersPerThread");
+        // SHOWPLAN_XML plans have neither; STATISTICS XML plans have both (QueryTimeStats since SQL Server 2016 SP1)
+        boolean actual = timeStats != null
+                || !counters.isEmpty();
+        if (timeStats != null)
+        {
+            addNumberProperty(properties, "cpuMs", "CPU time", numberAttr(timeStats, "CpuTime"), "ms", true);
+            addNumberProperty(properties, "elapsedMs", "Elapsed time", numberAttr(timeStats, "ElapsedTime"), "ms", true);
+        }
+        addNumberProperty(properties, "compileMs", "Compile time", numberAttr(queryPlan, "CompileTime"), "ms", false);
+        Element memoryGrant = directChildElements(queryPlan, "MemoryGrantInfo").stream()
+                .findFirst()
+                .orElse(null);
+        if (memoryGrant != null)
+        {
+            // An estimated plan has GrantedMemory="0": nothing was granted yet. What it would ask for is SerialDesiredMemory
+            if (actual)
+            {
+                addNumberProperty(properties, "memoryGrantKb", "Memory grant", numberAttr(memoryGrant, "GrantedMemory"), "KB", true);
+            }
+            else
+            {
+                addNumberProperty(properties, "memoryGrantKb", "Memory grant (desired)", numberAttr(memoryGrant, "SerialDesiredMemory"), "KB", true);
+            }
+        }
+        addNumberProperty(properties, "logicalReads", "Logical reads", counterSum(counters, "ActualLogicalReads"), null, true);
+        addNumberProperty(properties, "physicalReads", "Physical reads", counterSum(counters, "ActualPhysicalReads"), null, false);
+        List<String> warnings = statementWarnings(queryPlan);
+        addStringProperty(properties, "warnings", "Warnings", String.join("; ", warnings), null, true);
+        return properties;
+    }
+
+    /** Every warning of the statement: its own, its operators' (prefixed with the operator) and its missing indexes. */
+    private static List<String> statementWarnings(Element queryPlan)
+    {
+        List<String> warnings = new ArrayList<>(statementLevelWarnings(queryPlan));
+        for (Element relOp : descendants(queryPlan, "RelOp"))
+        {
+            String nodeId = attr(relOp, "NodeId");
+            String operator = attr(relOp, "PhysicalOp") + (nodeId.isBlank() ? ""
+                    : " (node " + nodeId + ")");
+            for (String warning : warningSummaries(relOp))
+            {
+                warnings.add(operator.isBlank() ? warning
+                        : operator.trim() + ": " + warning);
+            }
+        }
+        for (Element group : descendants(queryPlan, "MissingIndexGroup"))
+        {
+            warnings.add(missingIndexSummary(group, firstDirectOrDescendant(group, "MissingIndex")));
+        }
+        return warnings;
+    }
+
+    private static List<Element> descendants(Element root, String localName)
+    {
+        List<Element> result = new ArrayList<>();
+        NodeList nodes = root.getElementsByTagNameNS(SHOWPLAN_NAMESPACE, localName);
+        for (int i = 0; i < nodes.getLength(); i++)
+        {
+            result.add((Element) nodes.item(i));
+        }
+        return result;
+    }
+
+    private static Double counterSum(List<Element> counters, String name)
+    {
+        Double sum = null;
+        for (Element counter : counters)
+        {
+            Double value = parseDouble(attr(counter, name));
+            if (value != null)
+            {
+                sum = (sum == null ? 0D
+                        : sum) + value;
+            }
+        }
+        return sum;
     }
 
     private static List<Element> directChildElements(Element root, String localName)

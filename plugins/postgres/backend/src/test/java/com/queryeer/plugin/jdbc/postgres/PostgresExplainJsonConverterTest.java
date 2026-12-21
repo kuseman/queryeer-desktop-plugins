@@ -53,7 +53,7 @@ class PostgresExplainJsonConverterTest
                 .filter(g -> "object".equals(g.id()))
                 .flatMap(g -> g.properties()
                         .stream())
-                .anyMatch(p -> "relation".equals(p.id())
+                .anyMatch(p -> "table".equals(p.id())
                         && "users".equals(p.value())));
         Assertions.assertTrue(v.properties()
                 .stream()

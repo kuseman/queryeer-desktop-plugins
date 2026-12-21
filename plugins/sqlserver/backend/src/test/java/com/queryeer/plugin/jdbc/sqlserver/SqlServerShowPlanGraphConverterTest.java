@@ -1,6 +1,12 @@
 package com.queryeer.plugin.jdbc.sqlserver;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -247,7 +253,7 @@ class SqlServerShowPlanGraphConverterTest
                 .flatMap(group -> group.properties()
                         .stream())
                 .anyMatch(property -> "warning-0".equals(property.id())
-                        && "NoJoinPredicate".equals(property.value())));
+                        && "No join predicate".equals(property.value())));
     }
 
     @Test
@@ -505,5 +511,243 @@ class SqlServerShowPlanGraphConverterTest
                         && "relop-42".equals(edge.targetVertexId())
                         && edge.style()
                                 .dash()));
+    }
+
+    // The showplan/*.xml fixtures are plans SQL Server 2022 (16.0.4205.1) returned for a 50,000 row table dbo.t(id int primary key, code varchar(20) indexed, payload char(200))
+
+    @Test
+    void actualPlanHasStatementTotals()
+    {
+        // select top 1000 id, payload from dbo.t order by payload desc option (maxdop 1), with STATISTICS XML
+        GraphDocument graph = SqlServerShowPlanGraphConverter.convert(fixture("actual-top-sort.xml"), "plan");
+
+        Map<String, GraphProperty> statement = statementProperties(graph);
+        Assertions.assertEquals(List.of("cpuMs", "elapsedMs", "compileMs", "memoryGrantKb", "logicalReads", "physicalReads"), List.copyOf(statement.keySet()));
+        assertProperty(statement, "cpuMs", 37D, "ms");
+        assertProperty(statement, "elapsedMs", 37D, "ms");
+        assertProperty(statement, "compileMs", 0D, "ms");
+        assertProperty(statement, "memoryGrantKb", 17688D, "KB");
+        Assertions.assertEquals("Memory grant", statement.get("memoryGrantKb")
+                .label());
+        // The operators' ActualLogicalReads: 0 for the Sort, 1478 for the Clustered Index Scan
+        assertProperty(statement, "logicalReads", 1478D, null);
+        assertProperty(statement, "physicalReads", 0D, null);
+        Assertions.assertEquals("statement", graph.properties()
+                .getFirst()
+                .id());
+        Assertions.assertEquals(1478D, vertexProperty(graph, "relop-1", "actualLogicalReads"));
+    }
+
+    @Test
+    void actualPlanStatementWarningsAreReadableAndOnTheRoot()
+    {
+        // select id from dbo.t where code = 42: code is varchar, so both sides are converted
+        GraphDocument graph = SqlServerShowPlanGraphConverter.convert(fixture("actual-implicit-convert.xml"), "plan");
+
+        Map<String, GraphProperty> statement = statementProperties(graph);
+        assertProperty(statement, "cpuMs", 3D, "ms");
+        assertProperty(statement, "elapsedMs", 3D, "ms");
+        assertProperty(statement, "logicalReads", 114D, null);
+        // A real 0: the attribute is there
+        assertProperty(statement, "memoryGrantKb", 0D, "KB");
+        Assertions.assertEquals("Type conversion in expression (CONVERT_IMPLICIT(int,[master].[dbo].[t].[code],0)) may affect \"Cardinality Estimate\" in query plan choice; "
+                                + "Type conversion in expression (CONVERT_IMPLICIT(int,[master].[dbo].[t].[code],0)=CONVERT_IMPLICIT(int,[@1],0)) may affect \"Seek Plan\" in query plan choice",
+                statement.get("warnings")
+                        .value());
+
+        // QueryPlan/Warnings belong to no operator: the root shows them
+        GraphVertex root = graph.vertices()
+                .getFirst();
+        Assertions.assertTrue(root.overlays()
+                .stream()
+                .anyMatch(overlay -> "warning".equals(overlay.kind())));
+        Assertions.assertEquals(2, root.properties()
+                .stream()
+                .filter(group -> "warnings".equals(group.id()))
+                .findFirst()
+                .orElseThrow()
+                .properties()
+                .size());
+    }
+
+    @Test
+    void operatorWarningsAreInTheStatementWarnings()
+    {
+        // A table variable estimated at one row: the sort's grant is too small and it spills
+        GraphDocument graph = SqlServerShowPlanGraphConverter.convert(fixture("actual-sort-spill.xml"), "plan");
+
+        Map<String, GraphProperty> statement = statementProperties(graph);
+        assertProperty(statement, "cpuMs", 324D, "ms");
+        assertProperty(statement, "elapsedMs", 342D, "ms");
+        assertProperty(statement, "memoryGrantKb", 1024D, "KB");
+        assertProperty(statement, "logicalReads", 1316D, null);
+        Assertions.assertEquals("Sort (node 0): Spilled to tempdb (spill level 2, spilled threads 1); "
+                                + "Sort (node 0): Sort wrote 2040 pages to and read 2040 pages from tempdb (granted 1024 KB, used 1024 KB)",
+                statement.get("warnings")
+                        .value());
+        // The operator shows its spill too
+        Assertions.assertTrue(graph.vertices()
+                .getFirst()
+                .overlays()
+                .stream()
+                .anyMatch(overlay -> "warning".equals(overlay.kind())));
+    }
+
+    @Test
+    void estimatedBatchPlanHasTheDrawnStatementsTotals()
+    {
+        // SHOWPLAN_XML of "declare @x int = 1; select id from dbo.t where code = 42; select top 1000 ...": one document, three statements. The first with a plan is drawn
+        GraphDocument graph = SqlServerShowPlanGraphConverter.convert(fixture("estimated-batch.xml"), "plan");
+
+        Assertions.assertEquals("Index Scan", graph.vertices()
+                .getFirst()
+                .label());
+        Assertions.assertEquals(1, graph.vertices()
+                .size());
+        Map<String, GraphProperty> statement = statementProperties(graph);
+        Assertions.assertEquals(List.of("compileMs", "memoryGrantKb", "warnings"), List.copyOf(statement.keySet()));
+        // Estimated: GrantedMemory is 0, the desired grant is what it would ask for
+        assertProperty(statement, "memoryGrantKb", 0D, "KB");
+        Assertions.assertEquals("Memory grant (desired)", statement.get("memoryGrantKb")
+                .label());
+        Assertions.assertTrue(((String) statement.get("warnings")
+                .value()).startsWith("Type conversion in expression (CONVERT_IMPLICIT"));
+    }
+
+    @Test
+    void estimatedPlanReportsTheDesiredMemoryGrant()
+    {
+        String xml = """
+                <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4205.1">
+                  <BatchSequence><Batch><Statements>
+                    <StmtSimple StatementText="select top 1000 id, payload from dbo.t order by payload desc option (maxdop 1)" StatementId="1" StatementType="SELECT">
+                      <QueryPlan NonParallelPlanReason="MaxDOPSetToOne" CachedPlanSize="16" CompileTime="2" CompileCPU="2" CompileMemory="120">
+                        <MemoryGrantInfo SerialRequiredMemory="512" SerialDesiredMemory="17688" GrantedMemory="0" MaxUsedMemory="0" />
+                        <RelOp NodeId="0" PhysicalOp="Sort" LogicalOp="TopN Sort" EstimateRows="1000" EstimatedTotalSubtreeCost="4.74094" />
+                      </QueryPlan>
+                    </StmtSimple>
+                  </Statements></Batch></BatchSequence>
+                </ShowPlanXML>
+                """;
+
+        Map<String, GraphProperty> statement = statementProperties(SqlServerShowPlanGraphConverter.convert(xml, "plan"));
+
+        Assertions.assertEquals(List.of("compileMs", "memoryGrantKb"), List.copyOf(statement.keySet()));
+        assertProperty(statement, "compileMs", 2D, "ms");
+        assertProperty(statement, "memoryGrantKb", 17688D, "KB");
+    }
+
+    @Test
+    void missingElementsGiveNoStatementProperty()
+    {
+        // An actual plan from a server before QueryTimeStats (SQL Server 2016 SP1): runtime counters without reads, no compile time, no memory grant
+        String xml = """
+                <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+                  <BatchSequence><Batch><Statements>
+                    <StmtSimple StatementText="select 1">
+                      <QueryPlan>
+                        <RelOp NodeId="0" PhysicalOp="Constant Scan" LogicalOp="Constant Scan" EstimateRows="1" EstimatedTotalSubtreeCost="0.0000011">
+                          <RunTimeInformation>
+                            <RunTimeCountersPerThread Thread="0" ActualRows="1" ActualExecutions="1" />
+                          </RunTimeInformation>
+                        </RelOp>
+                      </QueryPlan>
+                    </StmtSimple>
+                  </Statements></Batch></BatchSequence>
+                </ShowPlanXML>
+                """;
+
+        GraphDocument graph = SqlServerShowPlanGraphConverter.convert(xml, "plan");
+
+        Assertions.assertNull(graph.properties());
+        Assertions.assertEquals(1, graph.vertices()
+                .size());
+
+        // A grant in an actual plan without QueryTimeStats is the granted one
+        GraphDocument withGrant = SqlServerShowPlanGraphConverter.convert(xml.replace("<QueryPlan>", "<QueryPlan><MemoryGrantInfo SerialRequiredMemory=\"512\" SerialDesiredMemory=\"800\" GrantedMemory=\"1024\" />"),
+                "plan");
+        Map<String, GraphProperty> statement = statementProperties(withGrant);
+        Assertions.assertEquals(List.of("memoryGrantKb"), List.copyOf(statement.keySet()));
+        assertProperty(statement, "memoryGrantKb", 1024D, "KB");
+    }
+
+    @Test
+    void missingIndexesAreInTheStatementWarnings()
+    {
+        String xml = """
+                <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+                  <BatchSequence><Batch><Statements>
+                    <StmtSimple StatementText="select * from dbo.Users where Email = @email">
+                      <QueryPlan CompileTime="1">
+                        <MissingIndexes>
+                          <MissingIndexGroup Impact="82.5">
+                            <MissingIndex Database="[db]" Schema="[dbo]" Table="[Users]">
+                              <ColumnGroup Usage="EQUALITY"><Column Name="[Email]" ColumnId="2" /></ColumnGroup>
+                            </MissingIndex>
+                          </MissingIndexGroup>
+                        </MissingIndexes>
+                        <RelOp NodeId="0" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="1" EstimatedTotalSubtreeCost="0.1" />
+                      </QueryPlan>
+                    </StmtSimple>
+                  </Statements></Batch></BatchSequence>
+                </ShowPlanXML>
+                """;
+
+        Map<String, GraphProperty> statement = statementProperties(SqlServerShowPlanGraphConverter.convert(xml, "plan"));
+
+        Assertions.assertEquals("Missing index on Users (impact 82.5%) equality: Email", statement.get("warnings")
+                .value());
+    }
+
+    private static String fixture(String name)
+    {
+        try (InputStream stream = SqlServerShowPlanGraphConverterTest.class.getResourceAsStream("/showplan/" + name))
+        {
+            Assertions.assertNotNull(stream, name);
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static Map<String, GraphProperty> statementProperties(GraphDocument graph)
+    {
+        Assertions.assertNotNull(graph.properties());
+        Assertions.assertEquals(1, graph.properties()
+                .size());
+        GraphPropertyGroup group = graph.properties()
+                .getFirst();
+        Assertions.assertEquals("statement", group.id());
+        Map<String, GraphProperty> properties = new LinkedHashMap<>();
+        for (GraphProperty property : group.properties())
+        {
+            properties.put(property.id(), property);
+        }
+        return properties;
+    }
+
+    private static void assertProperty(Map<String, GraphProperty> properties, String id, Double value, String unit)
+    {
+        GraphProperty property = properties.get(id);
+        Assertions.assertNotNull(property, id);
+        Assertions.assertEquals(value, property.value(), id);
+        Assertions.assertEquals(unit, property.unit(), id);
+    }
+
+    private static Object vertexProperty(GraphDocument graph, String vertexId, String propertyId)
+    {
+        return graph.vertices()
+                .stream()
+                .filter(vertex -> vertexId.equals(vertex.id()))
+                .flatMap(vertex -> vertex.properties()
+                        .stream())
+                .flatMap(group -> group.properties()
+                        .stream())
+                .filter(property -> propertyId.equals(property.id()))
+                .map(GraphProperty::value)
+                .findFirst()
+                .orElse(null);
     }
 }

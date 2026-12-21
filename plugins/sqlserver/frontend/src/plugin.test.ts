@@ -9,6 +9,7 @@ import {
   migratePlanXmlOutput,
   PLAN_XML_OUTPUT_SETTING_ID,
   PLUGIN_ID,
+  QUERY_PLAN_COMPARE,
   SETTINGS_MODULE_ID,
   SQLSERVER_DRIVER,
   sqlServerPlugin
@@ -60,7 +61,7 @@ describe("sqlServerPlugin", () => {
 
     void sqlServerPlugin.activate(pluginContext);
 
-    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true });
+    expect(context.jdbc.dialects.registerDialect).toHaveBeenCalledWith({ dialectId: DIALECT_ID, supportsQueryPlan: true, queryPlanCompare: QUERY_PLAN_COMPARE });
     const treeActions = context.jdbc.treeActions.registerTemplate.mock.calls.map((call: unknown[]) => call[0] as { id: string; action: { when: string } });
     expect(treeActions.map((template) => template.id)).toEqual([
       `${PLUGIN_ID}.treeAction.definitionToText`,

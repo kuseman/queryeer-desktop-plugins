@@ -16,6 +16,15 @@ A SQL Server dialect for Queryeer Desktop's built-in JDBC query engine, moved ou
 - **Windows native authentication.** `plugin.json`'s `runtime.shared` section makes the driver's packages load parent-first and preloads the native library, so it binds to the one shared copy of the driver. Queryeer applies `runtime.shared` from installed plugins since 0.24.
 - **Query plans:** Estimated Plan and the Actual Plan toggle. The backend runs each batch with `SET SHOWPLAN_XML ON` or `SET STATISTICS XML ON` and returns the plan as a graph that core draws.
   - **SQL Server Plan XML Output** (Settings → Query Engine → SQL Databases → SQL Server) also shows the plan XML as query output. The plugin copies the value you set while SQL Server was built in, once.
+  - **Statement totals for Compare Query Plans** (Queryeer 0.28's `GraphDocument.properties`, group `statement`), from the statement whose plan is drawn, only what the plan has (a missing element gives no total, never 0):
+    - `cpuMs` and `elapsedMs`: `QueryTimeStats` `CpuTime` and `ElapsedTime` (actual plans, SQL Server 2016 SP1 or later);
+    - `compileMs`: `QueryPlan` `CompileTime`;
+    - `memoryGrantKb`: `MemoryGrantInfo` `GrantedMemory` in an actual plan, `SerialDesiredMemory` in an estimated one (where `GrantedMemory` is always 0), so comparing an estimated plan with an actual one compares the desired grant with the granted one;
+    - `logicalReads` and `physicalReads`: the operators' `ActualLogicalReads` and `ActualPhysicalReads` summed (actual plans). Close to `SET STATISTICS IO`'s, without its LOB and read-ahead reads;
+    - `warnings`: the statement's own warnings (e.g. an implicit conversion that affects the plan), its operators' (e.g. a sort spilling to tempdb, prefixed with the operator) and its missing indexes, as text. Queryeer 0.29 compares only number totals, so this one isn't shown in Compare Query Plans yet; the root operator shows the statement's warnings.
+  - The statement's own warnings are also shown on the plan's root operator, and an operator's warnings are worded as in SQL Server Management Studio.
+  - Compare Query Plans also compares the operators' `actualCpuMs`, `actualLogicalReads`, `actualPhysicalReads`, `actualExecutions`, `estimatedIo` and `estimatedCpu` (`queryPlanCompare` on the dialect), besides core's costs and rows.
+  - An estimated plan of a batch has all its statements in one plan: the graph, and so the totals, is its first statement with a plan. An actual plan comes one per statement.
 - **The database tree:** databases and their schemas, each with tables, views, procedures and triggers; tables and views with their columns, keys and indexes; and Security → Users.
 - **Statements split on `GO`,** alone on its line, with an optional repeat count.
 - **Templates:** "Procedure Definition to Text", "Procedure Definition to New Query", "Object Help" and "Select Top 100 Rows" tree actions, "Describe" and "Procedure Definition" symbol actions, and a "SQLServer Database" when-expression.

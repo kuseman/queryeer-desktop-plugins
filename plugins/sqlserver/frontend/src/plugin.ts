@@ -2,6 +2,7 @@ import type { Disposable } from "@queryeer/api/editor/EditorApi";
 import type { WhenExpressionTemplate } from "@queryeer/api/commands/WhenExpressionTypes";
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
+import type { QueryPlanCompareSupport } from "@queryeer/api/queryengine/NativeQueryEngineExtension";
 import type { SymbolActionTemplateContribution } from "@queryeer/api/queryengine/SymbolActionTemplateContribution";
 import type { SettingsContribution } from "@queryeer/api/settings/SettingsExtension";
 import { JDBC_SERVICE, type JdbcManagedDriverContribution, type TreeActionTemplateContribution } from "@queryeer/jdbc-api";
@@ -50,6 +51,23 @@ export const SQLSERVER_DRIVER: JdbcManagedDriverContribution = {
     expectedFileExtension: ".dll",
     versionLockedToDriver: true
   }]
+};
+
+/**
+ * Compare Query Plans' metrics for SQL Server's own operator properties (SqlServerShowPlanGraphConverter's ids). Core
+ * already compares the costs, rows, actual elapsed and rows read, and the statement totals (`cpuMs`, `elapsedMs`,
+ * `memoryGrantKb`, `compileMs`, `logicalReads`, `physicalReads`) the backend sends; it matches operators by label,
+ * `table` and `index`, so no `matchKey`.
+ */
+export const QUERY_PLAN_COMPARE: QueryPlanCompareSupport = {
+  metrics: [
+    { propertyId: "actualCpuMs", direction: "lowerIsBetter", absoluteMinimum: 1 },
+    { propertyId: "actualLogicalReads", direction: "lowerIsBetter", absoluteMinimum: 10 },
+    { propertyId: "actualPhysicalReads", direction: "lowerIsBetter", absoluteMinimum: 10 },
+    { propertyId: "actualExecutions", direction: "lowerIsBetter", absoluteMinimum: 10 },
+    { propertyId: "estimatedIo", direction: "lowerIsBetter", absoluteMinimum: 0.01 },
+    { propertyId: "estimatedCpu", direction: "lowerIsBetter", absoluteMinimum: 0.01 }
+  ]
 };
 
 const NODE_IS_SQLSERVER = `node.dialectId == '${DIALECT_ID}'`;
@@ -204,7 +222,7 @@ export const sqlServerPlugin: ExternalPlugin = {
     const jdbc = context.services.require(JDBC_SERVICE);
     context.jdbcDrivers.registerDriver(SQLSERVER_DRIVER);
     disposables = [
-      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true }),
+      jdbc.dialects.registerDialect({ dialectId: DIALECT_ID, supportsQueryPlan: true, queryPlanCompare: QUERY_PLAN_COMPARE }),
       context.settings.registerSettings(SETTINGS),
       ...TREE_ACTION_TEMPLATES.map((template) => jdbc.treeActions.registerTemplate(template)),
       ...SYMBOL_ACTION_TEMPLATES.map((template) => context.symbolActions.registerTemplate(template)),

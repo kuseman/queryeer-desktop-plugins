@@ -1,7 +1,6 @@
 import type { PluginContext } from "@queryeer/api/plugin/Plugin";
 import type { ExternalPlugin } from "@queryeer/api/plugin/PluginModule";
 import type { Disposable } from "@queryeer/api/editor/EditorApi";
-import type { CSSProperties } from "react";
 import { buildEngineState, readSelectedDatabase, resolveConnection } from "./binding.js";
 import { connectionFingerprint, isValidConnection, parseConnections } from "./connections.js";
 import { ConnectionsSettingsEditor, type TestConnectionResult } from "./ConnectionsSettingsEditor.js";
@@ -28,7 +27,7 @@ import { MONGO_LANGUAGE_ID, mongoLanguage } from "./mongoLanguage.js";
 import { mongoOutline } from "./mongoOutline.js";
 import { createMongoEditorData } from "./mongoEditorData.js";
 import { createMongoEditorFeatures } from "./mongoEditorFeatures.js";
-import { PlanActions } from "./planActions.js";
+import { registerQueryPlanSupport } from "./queryPlan.js";
 import { PAYLOADBUILDER_PLUGIN_ID, registerPayloadbuilderCatalog } from "./payloadbuilderCatalog.js";
 import { registerConnectWelcome } from "./ConnectWelcome.js";
 import { registerOverviewDashboard } from "./overviewDashboard.js";
@@ -167,26 +166,20 @@ function registerEngine(context: PluginContext): void {
 
   disposables.push(context.queryEngines.registerEngine({ engineId: ENGINE_ID, mimeTypes: [MIME_TYPE] }));
 
-  // Estimated Plan / Actual Plan toolbar buttons for MongoDB files
-  const plans = new PlanActions(context);
-  plans.register();
+  // Core's Estimated Plan / Actual Plan for MongoDB files, and how Compare Query Plans compares their plans
+  disposables.push(registerQueryPlanSupport(context));
 
   // Every execution (and file-scoped invoke) carries the file's connection and selected database, like JDBC.
   // The backend trusts engineState over its file session, which is not updated on rebind (API-GAPS.md B1).
-  // A plan request (the buttons above) also sets the run's intent.
   disposables.push(
-    context.queryEngines.registerExecutionContextProvider(ENGINE_ID, ({ fileId, options }) => {
+    context.queryEngines.registerExecutionContextProvider(ENGINE_ID, ({ fileId }) => {
       const file = fileId ? context.files.getFile(fileId) : undefined;
       const engineState = buildEngineState(
         file,
         parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)),
         file ? readSelectedDatabase(context.files.getEditorState(file.fileId, DATABASE_STATE_KEY)) : undefined
       );
-      const planOptions = fileId ? plans.optionsFor(fileId, options) : undefined;
-      if (!engineState && !planOptions) {
-        return undefined;
-      }
-      return { ...(engineState ? { engineState } : {}), ...(planOptions ? { options: planOptions } : {}) };
+      return engineState ? { engineState } : undefined;
     })
   );
 
@@ -232,7 +225,7 @@ function registerEngine(context: PluginContext): void {
     })
   );
 
-  // The connection's color as an accent on its tabs, like JDBC's
+  // The connection's color as an accent on its tabs and its files' rows in the explorer, like JDBC's
   context.layout.registerTabHeaderStyle({
     id: `${PLUGIN_ID}.tabHeaderStyle.connectionColor`,
     order: 60,
@@ -241,7 +234,7 @@ function registerEngine(context: PluginContext): void {
         return null;
       }
       const color = resolveConnection(file, parseConnections(context.settings.getValue(CONNECTIONS_SETTING_ID)))?.color;
-      return color ? { className: "qmongo-tab-accent", style: { "--qmongo-tab-accent-color": color } as CSSProperties } : null;
+      return color ? { accentColor: color } : null;
     }
   });
 }

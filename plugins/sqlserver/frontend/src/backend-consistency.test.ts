@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DIALECT_ID, PLUGIN_ID, SQLSERVER_DRIVER } from "./plugin.js";
+import { DIALECT_ID, PLUGIN_ID, QUERY_PLAN_COMPARE, SQLSERVER_DRIVER } from "./plugin.js";
 
 describe("sqlServerPlugin", () => {
   it("uses the backend's plugin id, dialect id, driver class and plan option", () => {
@@ -17,5 +17,13 @@ describe("sqlServerPlugin", () => {
     // Its packages load parent-first and its native authentication library is preloaded: Windows authentication
     expect(manifest.runtime.shared.parentFirstPackagePrefixes).toEqual(["com.microsoft.sqlserver.jdbc."]);
     expect(manifest.runtime.shared.nativeLibraries[0].filePatterns).toContain("mssql-jdbc_auth*.dll");
+  });
+
+  it("compares properties the plan converter emits", () => {
+    const converter = readFileSync(new URL("../../backend/src/main/java/com/queryeer/plugin/jdbc/sqlserver/SqlServerShowPlanGraphConverter.java", import.meta.url), "utf8");
+
+    for (const metric of QUERY_PLAN_COMPARE.metrics ?? []) {
+      expect(converter).toContain(`"${metric.propertyId}"`);
+    }
   });
 });
