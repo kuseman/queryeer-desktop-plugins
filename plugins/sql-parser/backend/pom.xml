@@ -22,7 +22,7 @@
         <!-- Published to Maven Central with the plugin's release when it changed (shared/scripts/plugin-apis.mjs) -->
         <queryeer.publish>true</queryeer.publish>
         <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
-        <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
+        <queryeer.backend.version>0.28.0</queryeer.backend.version>
         <tree-sitter.version>0.26.6</tree-sitter.version>
         <tree-sitter-sql.version>gh-pages-a</tree-sitter-sql.version>
     </properties>

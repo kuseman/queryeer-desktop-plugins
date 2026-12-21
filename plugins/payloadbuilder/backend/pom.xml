@@ -18,7 +18,7 @@
 
     <properties>
         <!-- The Queryeer version this builds against: backend-api, backend-contract and backend-testkit -->
-        <queryeer.backend.version>0.28.0-SNAPSHOT</queryeer.backend.version>
+        <queryeer.backend.version>0.28.0</queryeer.backend.version>
         <!-- The SQL parser plugin's library (queryengine.sql.parser); a dependency in plugin.json -->
         <sql-parser.version>0.28.0</sql-parser.version>
         <payloadbuilder.version>1.19.0</payloadbuilder.version>
