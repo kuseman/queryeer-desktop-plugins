@@ -18,6 +18,6 @@ From the repository root (requires Java 25 and Node 20+):
 | `npm run payloadbuilder:package` | Builds the backend and the frontend, then assembles and verifies `dist/queryengine.payloadbuilder-<version>.zip`, its `.sha256`, and the unpacked folder |
 | `npm run payloadbuilder:dev` | Frontend watch mode into the unpacked folder. Run `payloadbuilder:package` once first |
 
-- **Not released yet.** It builds against Queryeer 0.28.0-SNAPSHOT (`queryeer.backend.version` in the poms), and its frontend needs `@queryeer/api` 0.28, which isn't on npm: link core's package with `node shared/scripts/link-core-api.mjs <core>/queryeer-desktop/packages/api` after `npm install` (build it first with `npm run build:api` in core). It is released only once Queryeer 0.28.0's libraries are published.
+- **Requires Queryeer 0.28.0** or later (`queryeer.backend.version` in the poms, `@queryeer/api` ^0.28.0).
 - **The engine's tests run the `jdbc` catalog** through the JDBC plugin, a test dependency (ENGINE_MOVE_SPEC D9: those tests are to move to the JDBC plugin).
 - **The payloadbuilder version** (1.19.0) is `payloadbuilder.version` in the poms.
