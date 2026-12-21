@@ -1,16 +1,19 @@
 // Whether a release's Maven artifacts are on Maven Central, all or none: release-plugin.yml and
 // recover-maven-release.yml check it before uploading, since Central's coordinates are immutable.
-//   node shared/scripts/maven-central-state.mjs <version> <groupId:artifactId>...
-// Prints the state and, with GITHUB_OUTPUT set, writes state=published|missing and published=true|false. Fails when
-// only some are there, or when Central gives another answer than found or not found.
+//   node shared/scripts/maven-central-state.mjs <groupId:artifactId:version>...
+// One deployment can hold several plugins' APIs, each at its plugin's version. Prints the state and, with
+// GITHUB_OUTPUT set, writes state=published|missing and published=true|false. Fails when only some are there, or when
+// Central gives another answer than found or not found.
 // MAVEN_CENTRAL_BASE_URL overrides https://repo1.maven.org/maven2 (for tests).
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const COORDINATES = /^[^:\s]+:[^:\s]+:[^:\s]+$/;
+
 /** HTTP status of the artifact's POM on Central: 200 when it is published, 404 when not. */
-export async function artifactStatus(baseUrl, coordinates, version, fetchImpl = fetch) {
-  const [groupId, artifactId] = coordinates.split(":");
+export async function artifactStatus(baseUrl, coordinates, fetchImpl = fetch) {
+  const [groupId, artifactId, version] = coordinates.split(":");
   const url = `${baseUrl}/${groupId.replace(/\./g, "/")}/${artifactId}/${version}/${artifactId}-${version}.pom`;
   try {
     const response = await fetchImpl(url, { method: "HEAD", signal: AbortSignal.timeout(30_000) });
@@ -21,11 +24,11 @@ export async function artifactStatus(baseUrl, coordinates, version, fetchImpl = 
 }
 
 /** "published" when every artifact is there, "missing" when none is; throws otherwise. */
-export async function releaseState(baseUrl, version, artifacts, fetchImpl = fetch) {
+export async function releaseState(baseUrl, artifacts, fetchImpl = fetch) {
   const published = [];
   const missing = [];
   for (const coordinates of artifacts) {
-    const status = await artifactStatus(baseUrl, coordinates, version, fetchImpl);
+    const status = await artifactStatus(baseUrl, coordinates, fetchImpl);
     if (status === 200) {
       published.push(coordinates);
     } else if (status === 404) {
@@ -41,21 +44,21 @@ export async function releaseState(baseUrl, version, artifacts, fetchImpl = fetc
     return { state: "missing", published, missing };
   }
   throw new Error(
-    `Maven Central has only part of ${version}. Published: ${published.join(" ")}. Missing: ${missing.join(" ")}. ` +
+    `Maven Central has only part of this release. Published: ${published.join(" ")}. Missing: ${missing.join(" ")}. ` +
       "Refusing to publish immutable coordinates."
   );
 }
 
 async function main() {
-  const [version, ...artifacts] = process.argv.slice(2);
-  if (!version || artifacts.length === 0 || artifacts.some((coordinates) => !/^[^:\s]+:[^:\s]+$/.test(coordinates))) {
-    console.error("Usage: maven-central-state.mjs <version> <groupId:artifactId>...");
+  const artifacts = process.argv.slice(2).flatMap((arg) => arg.split(/\s+/)).filter(Boolean);
+  if (artifacts.length === 0 || artifacts.some((coordinates) => !COORDINATES.test(coordinates))) {
+    console.error("Usage: maven-central-state.mjs <groupId:artifactId:version>...");
     process.exit(1);
   }
   const baseUrl = (process.env.MAVEN_CENTRAL_BASE_URL || "https://repo1.maven.org/maven2").replace(/\/+$/, "");
   try {
-    const { state } = await releaseState(baseUrl, version, artifacts);
-    console.log(state === "published" ? `All ${artifacts.length} artifacts of ${version} are on Maven Central.` : `None of the ${artifacts.length} artifacts of ${version} is on Maven Central.`);
+    const { state } = await releaseState(baseUrl, artifacts);
+    console.log(state === "published" ? `All ${artifacts.length} artifacts are on Maven Central.` : `None of the ${artifacts.length} artifacts is on Maven Central.`);
     if (process.env.GITHUB_OUTPUT) {
       appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\npublished=${state === "published"}\n`);
     }

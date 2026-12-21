@@ -13,13 +13,12 @@
 //       lists them
 //   node shared/scripts/plugin-apis.mjs plugins/<name> --changed <ref>
 //       only those with commits (other than release commits) since the plugin's previous release tag before <ref>, the
-//       tag being released or HEAD; all of them on a first release. With GITHUB_OUTPUT set, also writes the outputs
-//       maven_modules (for mvn -pl), maven_artifacts and npm_packages
+//       tag being released or HEAD; all of them on a first release (release-plan.mjs plans a release with it)
 //   node shared/scripts/plugin-apis.mjs plugins/<name> --check-pins
 //       fails when the plugin builds against another plugin's API as it is in this repository (same version, so the
 //       Maven reactor or the npm workspace supplies it) while that API has changes its published version lacks
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,7 +60,7 @@ export function findAllApis(repoRoot) {
     .flatMap((entry) => findApis(repoRoot, `plugins/${entry.name}`));
 }
 
-/** The tags with a GitHub Release, from RELEASED_TAGS; undefined (every tag counts) when it isn't set. */
+/** The tags with a GitHub Release, from RELEASED_TAGS; undefined (every tag counts) when it isn't set. Pass null to the functions below to count every tag whatever the environment says. */
 export function releasedTagsFromEnv(env = process.env) {
   return env.RELEASED_TAGS === undefined ? undefined : new Set(env.RELEASED_TAGS.split(/\s+/).filter(Boolean));
 }
@@ -101,7 +100,7 @@ export function changedApis(repoRoot, pluginPath, ref, releasedTags = releasedTa
  * the API, or without a GitHub Release when `releasedTags` is given). Maven: a dependency pinned at the API module's
  * own version (the reactor builds it with -am). npm: a dependency the lockfile links to the workspace.
  */
-export function unreleasedPins(repoRoot, pluginPath, releasedTags = releasedTagsFromEnv()) {
+export function unreleasedPins(repoRoot, pluginPath, releasedTags = releasedTagsFromEnv(), sameRound = new Set()) {
   const plugin = pluginPath.replace(/\\/g, "/").split("/").pop();
   const others = findAllApis(repoRoot).filter((api) => api.plugin !== plugin);
   const rootProperties = readPom(readFileSync(join(repoRoot, "pom.xml"), "utf8")).properties;
@@ -143,6 +142,10 @@ export function unreleasedPins(repoRoot, pluginPath, releasedTags = releasedTags
   }
 
   for (const { from, api, label } of inRepo) {
+    // A dry run of a round: that plugin is released with this one, at its current version
+    if (sameRound.has(api.plugin)) {
+      continue;
+    }
     const tag = `${api.plugin}/v${api.version}`;
     const exists = git(repoRoot, ["tag", "--list", tag]).trim() === tag;
     const advice = `Release ${api.plugin} first, or depend on a published version.`;
@@ -217,18 +220,6 @@ function main() {
     for (const api of all) {
       const published = apis.some((candidate) => candidate.dir === api.dir && candidate.kind === api.kind);
       console.log(`  ${describe(api)}: ${published ? "changed, published with this release" : "unchanged, not published"}`);
-    }
-    if (process.env.GITHUB_OUTPUT) {
-      const maven = apis.filter((api) => api.kind === "maven");
-      const npm = apis.filter((api) => api.kind === "npm");
-      appendFileSync(
-        process.env.GITHUB_OUTPUT,
-        [
-          `maven_modules=${maven.map((api) => api.dir).join(",")}`,
-          `maven_artifacts=${maven.map((api) => `${api.groupId}:${api.artifactId}`).join(" ")}`,
-          `npm_packages=${npm.map((api) => api.name).join(" ")}`
-        ].join("\n") + "\n"
-      );
     }
     return;
   }
