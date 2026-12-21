@@ -27,8 +27,9 @@ let disposables: Disposable[] = [];
 export const elasticsearchPlugin: ExternalPlugin = {
   manifest: {
     kind: "feature",
-    // Payloadbuilder is optional: with it, the plugin's connections serve its elasticsearch catalog
-    dependencies: ["core.settings", { id: PAYLOADBUILDER_PLUGIN_ID, optional: true }]
+    // Payloadbuilder is required while the elasticsearch catalog is all this plugin does (it gets its own features later, then
+    // optional again): the plugin's connections serve that catalog
+    dependencies: ["core.settings", PAYLOADBUILDER_PLUGIN_ID]
   },
 
   activate: (context) => {

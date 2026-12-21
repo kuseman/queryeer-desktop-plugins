@@ -15,7 +15,7 @@ import com.queryeer.backend.api.PluginDescriptor;
 /** Backend entry point for the Elasticsearch plugin ({@code plugin.json} {@code backend.entrypointClass}). */
 public final class ElasticsearchBackendPlugin implements BackendPlugin
 {
-    /** An optional dependency (plugin.json): with it, this plugin's connections serve payloadbuilder's elasticsearch catalog. */
+    /** A dependency (plugin.json, required until the plugin has features of its own): this plugin's connections serve payloadbuilder's elasticsearch catalog. */
     static final String PAYLOADBUILDER_PLUGIN_ID = "queryengine.payloadbuilder";
     /** Named, not referenced, so payloadbuilder's classes load only when it is in use. */
     static final String PAYLOADBUILDER_CATALOG_EXTENSION = "com.queryeer.plugin.elasticsearch.PayloadbuilderElasticsearchCatalog";
