@@ -410,7 +410,9 @@ jobs:
   catalog:
     name: Publish catalog
     needs: release
-    if: inputs.dry_run != true && needs.release.result == 'success'
+    # !cancelled(): without a status function GitHub adds success(), which is false when any job before was skipped
+    # (Publish npm or Publish Maven Central in a round that publishes no APIs there)
+    if: ${{ !cancelled() && inputs.dry_run != true && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
