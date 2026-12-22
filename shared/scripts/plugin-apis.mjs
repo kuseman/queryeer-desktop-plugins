@@ -129,19 +129,21 @@ export function unreleasedPins(repoRoot, pluginPath, releasedTags = releasedTags
     const packageJson = join(repoRoot, dir, "package.json");
     if (existsSync(packageJson)) {
       const json = JSON.parse(readFileSync(packageJson, "utf8"));
-      const names = new Set(Object.keys({ ...json.dependencies, ...json.devDependencies, ...json.peerDependencies }));
+      const declared = [json.dependencies, json.devDependencies, json.peerDependencies].filter(Boolean);
+      const names = new Set(declared.flatMap((section) => Object.keys(section)));
       for (const api of others.filter((candidate) => candidate.kind === "npm" && names.has(candidate.name))) {
+        const ranges = declared.map((section) => section[api.name]).filter((range) => range !== undefined);
         // Nested under the package: its own copy from the registry. Otherwise the hoisted entry, a link to the workspace
         const nested = lock.packages?.[`${dir}/node_modules/${api.name}`];
         const hoisted = lock.packages?.[`node_modules/${api.name}`];
         if (!nested && hoisted?.link) {
-          inRepo.push({ from: dir, api, label: api.name });
+          inRepo.push({ from: dir, api, label: api.name, ranges });
         }
       }
     }
   }
 
-  for (const { from, api, label } of inRepo) {
+  for (const { from, api, label, ranges } of inRepo) {
     // A dry run of a round: that plugin is released with this one, at its current version
     if (sameRound.has(api.plugin)) {
       continue;
@@ -154,10 +156,61 @@ export function unreleasedPins(repoRoot, pluginPath, releasedTags = releasedTags
     } else if (changedSince(repoRoot, api.dir, tag, "HEAD")) {
       problems.push(`${from} builds against ${label} ${api.version} from this repository, which has changed since ${tag}. ${advice}`);
     } else if (!changedApis(repoRoot, `plugins/${api.plugin}`, tag, releasedTags).apis.some((candidate) => candidate.dir === api.dir)) {
+      // An npm range that accepts the version an earlier release published, with the same code (unchanged since then)
+      const published = ranges && lastPublished(repoRoot, api, tag, releasedTags);
+      if (published && ranges.every((range) => satisfiesRange(published.version, range))) {
+        continue;
+      }
       problems.push(`${from} builds against ${label} ${api.version}, which ${tag} didn't publish (the API hadn't changed since the release before). ${advice}`);
     }
   }
   return problems;
+}
+
+/**
+ * The latest release up to `tag` that published the API, when the API hasn't changed since (so that release's version
+ * has the same code as this repository's).
+ */
+function lastPublished(repoRoot, api, tag, releasedTags) {
+  const prefix = `${api.plugin}/v`;
+  const tags = git(repoRoot, ["tag", "--merged", tag, "--list", `${prefix}*`, "--sort=-version:refname"])
+    .split("\n")
+    .filter((candidate) => candidate && PLAIN_VERSION.test(candidate.slice(prefix.length)) && (!releasedTags || releasedTags.has(candidate)));
+  for (const candidate of tags) {
+    if (changedApis(repoRoot, `plugins/${api.plugin}`, candidate, releasedTags).apis.some((published) => published.dir === api.dir)) {
+      return changedSince(repoRoot, api.dir, candidate, "HEAD") ? undefined : { tag: candidate, version: candidate.slice(prefix.length) };
+    }
+  }
+  return undefined;
+}
+
+/** Whether a plain x.y.z version is in an npm range: an exact version, ^x.y.z or ~x.y.z; anything else counts as no. */
+export function satisfiesRange(version, range) {
+  const parse = (text) => text.split(".").map(Number);
+  const match = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(range.trim());
+  if (!match || !PLAIN_VERSION.test(version)) {
+    return false;
+  }
+  const [operator, base] = [match[1], parse(match[2])];
+  const actual = parse(version);
+  const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  if (operator === "") {
+    return compare(actual, base) === 0;
+  }
+  if (compare(actual, base) < 0) {
+    return false;
+  }
+  if (operator === "~") {
+    return actual[0] === base[0] && actual[1] === base[1];
+  }
+  // ^: the leftmost non-zero part stays
+  if (base[0] > 0) {
+    return actual[0] === base[0];
+  }
+  if (base[1] > 0) {
+    return actual[0] === 0 && actual[1] === base[1];
+  }
+  return compare(actual, base) === 0;
 }
 
 /** The parts of a pom.xml read here; the module's own coordinates come after </parent>, falling back to the parent's groupId. */
