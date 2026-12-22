@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
-import { changedApis, findApis, previousReleaseTag, readPom, unreleasedPins } from "./plugin-apis.mjs";
+import { changedApis, findApis, previousReleaseTag, readPom, satisfiesRange, unreleasedPins } from "./plugin-apis.mjs";
 import { parseTargets, releasePlan, releaseRef } from "./release-plan.mjs";
 
 const roots = [];
@@ -42,7 +42,7 @@ ${dependencies
 }
 
 /** A repository with an engine (a published Maven API and npm API) and a dialect building against them. */
-function repository({ dialectPin = "1.0.0", dialectScope, lockLinksApi = true } = {}) {
+function repository({ dialectPin = "1.0.0", dialectScope, lockLinksApi = true, dialectRange = "^1.0.0" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "plugin-apis-"));
   roots.push(root);
   const files = {
@@ -60,7 +60,7 @@ function repository({ dialectPin = "1.0.0", dialectScope, lockLinksApi = true } 
       properties: { "engine.version": dialectPin },
       dependencies: [{ artifactId: "engine-foundation", version: "${engine.version}", scope: dialectScope }]
     }),
-    "plugins/dialect/frontend/package.json": JSON.stringify({ name: "dialect-frontend", private: true, version: "0.1.0", devDependencies: { "@example/engine-api": "^1.0.0" } }),
+    "plugins/dialect/frontend/package.json": JSON.stringify({ name: "dialect-frontend", private: true, version: "0.1.0", devDependencies: { "@example/engine-api": dialectRange } }),
     "package-lock.json": JSON.stringify({
       packages: lockLinksApi
         ? { "node_modules/@example/engine-api": { resolved: "plugins/engine/api", link: true } }
@@ -194,6 +194,40 @@ describe("unreleasedPins", () => {
     git(fresh, "tag", "engine/v1.0.0");
     assert.match(unreleasedPins(fresh, "plugins/dialect", new Set()).join("\n"), /engine\/v1\.0\.0 has no GitHub Release/);
     assert.deepEqual(unreleasedPins(fresh, "plugins/dialect", new Set(["engine/v1.0.0"])), []);
+  });
+
+  test("accepts an npm API released without a change when the range accepts the version published before, with the same code", () => {
+    const release = (root, version) => {
+      writeFileSync(join(root, "plugins/engine/api/package.json"), JSON.stringify({ name: "@example/engine-api", version, publishConfig: { access: "public" } }));
+      writeFileSync(join(root, "plugins/engine/foundation/pom.xml"), pom({ artifactId: "engine-foundation", version, publish: true }));
+      commit(root, `release(engine): v${version}`);
+      git(root, "tag", `engine/v${version}`);
+    };
+    const root = repository();
+    git(root, "tag", "engine/v1.0.0");
+    change(root, "plugins/engine/backend/x.txt", "fix: backend only");
+    release(root, "1.0.1");
+    assert.deepEqual(unreleasedPins(root, "plugins/dialect"), []);
+    assert.deepEqual(unreleasedPins(root, "plugins/dialect", new Set(["engine/v1.0.0", "engine/v1.0.1"])), []);
+    // 1.0.0 without a GitHub Release published nothing, so 1.0.1 publishes the API itself
+    assert.deepEqual(unreleasedPins(root, "plugins/dialect", new Set(["engine/v1.0.1"])), []);
+
+    const exact = repository({ dialectRange: "1.0.1" });
+    git(exact, "tag", "engine/v1.0.0");
+    change(exact, "plugins/engine/backend/x.txt", "fix: backend only");
+    release(exact, "1.0.1");
+    assert.match(unreleasedPins(exact, "plugins/dialect").join("\n"), /@example\/engine-api 1\.0\.1, which engine\/v1\.0\.1 didn't publish/);
+  });
+
+  test("satisfiesRange: exact, ^ and ~ ranges", () => {
+    assert.ok(satisfiesRange("0.28.0", "^0.28.0"));
+    assert.ok(satisfiesRange("0.28.5", "^0.28.1") === true && !satisfiesRange("0.28.0", "^0.28.1"));
+    assert.ok(!satisfiesRange("0.29.0", "^0.28.0"));
+    assert.ok(satisfiesRange("1.4.0", "^1.2.3") && !satisfiesRange("2.0.0", "^1.2.3"));
+    assert.ok(satisfiesRange("0.0.3", "^0.0.3") && !satisfiesRange("0.0.4", "^0.0.3"));
+    assert.ok(satisfiesRange("1.2.9", "~1.2.3") && !satisfiesRange("1.3.0", "~1.2.3"));
+    assert.ok(satisfiesRange("1.2.3", "1.2.3") && !satisfiesRange("1.2.4", "1.2.3"));
+    assert.ok(!satisfiesRange("1.2.3", ">=1.0.0") && !satisfiesRange("1.2.3", "workspace:*"));
   });
 
   test("doesn't check a plugin's own APIs", () => {

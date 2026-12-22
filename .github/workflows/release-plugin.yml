@@ -84,7 +84,9 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+        # pipefail: a refused plan fails here, not as an empty matrix in the build job
         run: |
+          set -o pipefail
           RELEASED_TAGS=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' | tr '\n' ' ')
           export RELEASED_TAGS
           node shared/scripts/release-plan.mjs plan $TARGETS | tee -a "$GITHUB_STEP_SUMMARY"
