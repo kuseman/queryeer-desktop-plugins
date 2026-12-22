@@ -166,6 +166,8 @@ jobs:
       - name: Set up the build
         if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'
         uses: ./.github/actions/setup-build
+        with:
+          maven-cache: publish
 
       - name: Set up Java for publishing
         if: (steps.deployment.outputs.reupload == 'true' || steps.no-deployment.outputs.reupload == 'true') && steps.central-recheck.outputs.state == 'missing'

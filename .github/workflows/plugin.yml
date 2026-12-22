@@ -32,6 +32,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          maven-cache: ${{ inputs.plugin }}
 
       # plugin.json, the backend pom.xml and the frontend package.json must name the same version
       - name: Check version
