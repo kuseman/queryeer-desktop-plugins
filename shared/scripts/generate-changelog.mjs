@@ -3,6 +3,7 @@
 //   node shared/scripts/generate-changelog.mjs plugins/<name> <output file> [--version <version>]
 //
 // With --version it writes only that version's section, without the title: the release notes for a GitHub Release.
+// --version unreleased writes the commits since the latest tag (a dry run of a version that is already released).
 //
 // Only commits that touch plugins/<name> count, so other plugins' changes never show up. Each release tag
 // <name>/v<semver> becomes a section, newest first; commits after the latest tag become a section for plugin.json's
@@ -127,12 +128,16 @@ if (!head) {
 
 let output = lines;
 if (onlyVersion) {
-  const index = sections.findIndex((section) => section.title === `v${onlyVersion}`);
-  if (index < 0) {
+  const unreleased = onlyVersion === "unreleased";
+  const index = sections.findIndex((section) => section.title === (unreleased ? "Unreleased" : `v${onlyVersion}`));
+  if (index < 0 && unreleased) {
+    output = ["## Unreleased", "", "- No changes since the latest release"];
+  } else if (index < 0) {
     console.error(`generate-changelog: no section for v${onlyVersion}. Sections: ${sections.map((section) => section.title).join(", ") || "none"}`);
     process.exit(1);
+  } else {
+    output = lines.slice(sections[index].start, sections[index + 1]?.start);
   }
-  output = lines.slice(sections[index].start, sections[index + 1]?.start);
 }
 
 mkdirSync(dirname(outputPath), { recursive: true });
