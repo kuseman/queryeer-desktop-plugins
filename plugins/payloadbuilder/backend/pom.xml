@@ -22,8 +22,9 @@
         <!-- The SQL parser plugin's library (queryengine.sql.parser); a dependency in plugin.json -->
         <sql-parser.version>0.28.0</sql-parser.version>
         <payloadbuilder.version>1.19.0</payloadbuilder.version>
-        <!-- Tests only: the jdbc catalog, which the jdbc plugin adds -->
-        <jdbc.version>0.28.0</jdbc.version>
+        <!-- Tests only: the jdbc catalog, which the jdbc plugin adds. The jdbc plugin's version in this repository (its JAR isn't on
+             Maven Central, so the reactor builds it): plugin-version.mjs sets it with jdbc's -->
+        <jdbc.version>0.28.1</jdbc.version>
         <tree-sitter.version>0.26.6</tree-sitter.version>
         <tree-sitter-sql.version>gh-pages-a</tree-sitter-sql.version>
         <mockito.version>5.23.0</mockito.version>

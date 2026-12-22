@@ -5,16 +5,18 @@
 // and, for a plugin with published APIs (plugin-apis.mjs: the engines' foundation/ and api/), each API's pom.xml or
 // package.json (and lockfile entry), and the plugin's own frontend dependency on its npm API, pinned to that version.
 // An API always carries its plugin's version; a release publishes it only when it changed.
+// Also another plugin's pin on this plugin's backend JAR, when that isn't a published API (a test dependency, such as payloadbuilder's tests on the jdbc
+// plugin): plugin JARs aren't published to Maven Central, so the Maven reactor must build it, at the version it has here.
 //
 //   node shared/scripts/plugin-version.mjs plugins/<name>                  prints the version; fails when the places disagree
 //   node shared/scripts/plugin-version.mjs plugins/<name> --expect 1.2.3   also fails unless the version is 1.2.3
 //   node shared/scripts/plugin-version.mjs plugins/<name> --set 1.2.3      writes 1.2.3 to every place
 //
 // Places a plugin does not have (no backend, no frontend) are skipped.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findApis } from "./plugin-apis.mjs";
+import { findApis, readPom } from "./plugin-apis.mjs";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 const [pluginArg, option, value] = process.argv.slice(2);
@@ -28,7 +30,7 @@ if (value && !SEMVER.test(value)) {
 
 const pluginDir = resolve(repoRoot, pluginArg);
 const pluginPath = relative(repoRoot, pluginDir).replace(/\\/g, "/");
-const places = [manifestPlace(), pomPlace(join(pluginDir, "backend")), packagePlace(), lockPlace(`${pluginPath}/frontend`), ...apiPlaces()].filter(Boolean);
+const places = [manifestPlace(), pomPlace(join(pluginDir, "backend")), packagePlace(), lockPlace(`${pluginPath}/frontend`), ...apiPlaces(), ...jarPinPlaces()].filter(Boolean);
 
 if (option === "--set") {
   for (const place of places) {
@@ -108,6 +110,64 @@ function pinPlaces(name) {
     { ...pin, name: `${pin.name} (${section} ${name})` },
     { ...lock, name: `${lock.name} (${key} ${section} ${name})` }
   ];
+}
+
+/**
+ * Other plugins' dependencies on this plugin's backend JAR, as the property their version names (in that pom.xml).
+ * Not when the JAR is a published API (the SQL parser library): dependents pin a version from Maven Central.
+ */
+function jarPinPlaces() {
+  const backendPom = join(pluginDir, "backend", "pom.xml");
+  if (!existsSync(backendPom) || findApis(repoRoot, pluginPath).some((api) => api.kind === "maven" && api.dir === `${pluginPath}/backend`)) {
+    return [];
+  }
+  const own = readPom(readFileSync(backendPom, "utf8"));
+  const result = [];
+  const pluginsDir = join(repoRoot, "plugins");
+  for (const plugin of readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!plugin.isDirectory() || join(pluginsDir, plugin.name) === pluginDir) {
+      continue;
+    }
+    for (const module of readdirSync(join(pluginsDir, plugin.name), { withFileTypes: true })) {
+      const file = join(pluginsDir, plugin.name, module.name, "pom.xml");
+      if (!module.isDirectory() || !existsSync(file)) {
+        continue;
+      }
+      for (const dependency of readPom(readFileSync(file, "utf8")).dependencies) {
+        if (dependency.groupId !== own.groupId || dependency.artifactId !== own.artifactId) {
+          continue;
+        }
+        const name = relative(repoRoot, file).replace(/\\/g, "/");
+        const property = /^\$\{([\w.-]+)\}$/.exec(dependency.version ?? "")?.[1];
+        if (!property) {
+          fail(`${name} depends on ${own.artifactId} at "${dependency.version}": name its version with a property in <properties>, so a release can set it`);
+        }
+        result.push(propertyPlace(file, name, property));
+      }
+    }
+  }
+  return result;
+}
+
+/** A <property> in a pom.xml's <properties>. */
+function propertyPlace(file, name, property) {
+  const pattern = new RegExp(`(<${property.replace(/\./g, "\\.")}>)\\s*([^<]*?)\\s*(</${property.replace(/\./g, "\\.")}>)`);
+  const locate = (text) => {
+    const match = pattern.exec(text);
+    if (!match) {
+      fail(`${name} has no <${property}> in its <properties>`);
+    }
+    return match;
+  };
+  return {
+    name: `${name} (${property})`,
+    read: () => locate(readFileSync(file, "utf8"))[2],
+    write: (version) => {
+      const text = readFileSync(file, "utf8");
+      const match = locate(text);
+      writeFileSync(file, text.slice(0, match.index) + match[1] + version + match[3] + text.slice(match.index + match[0].length));
+    }
+  };
 }
 
 /** A "version" field in a JSON file, written back with the file's own indentation and line endings. */
