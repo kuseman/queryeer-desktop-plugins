@@ -14,7 +14,7 @@
     <!-- Published (Maven Central): the payloadbuilder engine's API for catalogs. Bundled and exported by the payloadbuilder plugin, with its version -->
     <groupId>com.queryeer.backend</groupId>
     <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
-    <version>0.28.1</version>
+    <version>0.28.2</version>
     <name>Queryeer Payloadbuilder Foundation</name>
     <description>The API of the Queryeer Desktop payloadbuilder engine for catalog plugins</description>
 
