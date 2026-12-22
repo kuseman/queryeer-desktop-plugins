@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "com.queryeer.jdbc.mysql",
   "name": "MySQL and MariaDB",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MySQL and MariaDB dialect for Queryeer Desktop's JDBC query engine",
   "categories": [
     "jdbc-dialect"
