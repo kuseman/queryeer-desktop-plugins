@@ -116,6 +116,8 @@ jobs:
       # Java, Node, their caches and the npm workspaces, as every plugin's CI build has them (plugin.yml)
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          maven-cache: ${{ matrix.target.plugin }}
 
       - name: Test
         run: npm run "${PLUGIN}:test"
@@ -191,6 +193,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          maven-cache: publish
 
       # Again, now with the Central credentials and the signing key
       - name: Set up Java for publishing
