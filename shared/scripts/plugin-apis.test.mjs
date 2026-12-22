@@ -293,6 +293,15 @@ describe("release-plan", () => {
     assert.deepEqual(releasePlan(root, parseTargets(["engine", "dialect"]), { releasedTags: new Set() }).tags, ["engine/v1.0.0", "dialect/v0.1.0"]);
   });
 
+  test("release notes: the version's section, or the commits since for a dry run of a folder whose version is released", () => {
+    const root = repository();
+    const notes = (targets) => releasePlan(root, parseTargets(targets), { releasedTags: new Set() }).plugins.map((plugin) => plugin.notes);
+    assert.deepEqual(notes(["engine"]), ["1.0.0"]);
+    git(root, "tag", "engine/v1.0.0");
+    assert.deepEqual(notes(["engine"]), ["unreleased"]);
+    assert.deepEqual(notes(["engine/v1.0.0"]), ["1.0.0"]);
+  });
+
   test("refuses a tag already released and a version that isn't the one committed", () => {
     const root = repository();
     git(root, "tag", "engine/v1.0.0");

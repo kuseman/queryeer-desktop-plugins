@@ -123,8 +123,11 @@ jobs:
       - name: Package and verify
         run: npm run "${PLUGIN}:package"
 
+      # The version's section; "unreleased" in a dry run of a plugin folder whose version is already released
       - name: Release notes
-        run: node shared/scripts/generate-changelog.mjs "plugins/${PLUGIN}" "dist/${ASSET}-release-notes.md" --version "$VERSION"
+        env:
+          NOTES: ${{ matrix.target.notes }}
+        run: node shared/scripts/generate-changelog.mjs "plugins/${PLUGIN}" "dist/${ASSET}-release-notes.md" --version "$NOTES"
 
       - name: Upload plugin package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

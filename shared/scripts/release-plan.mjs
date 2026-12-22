@@ -104,7 +104,11 @@ export function releasePlan(repoRoot, parsed, { releasedTags = releasedTagsFromE
     for (const api of changed.apis) {
       apis.push({ ...api, version });
     }
-    plugins.push({ plugin: target.plugin, version, tag, id: manifest.id, name: manifest.name, prerelease: version.includes("-"), previousTag: changed.previousTag ?? null, apis: changed.apis.map(describe) });
+    // The release notes: the version's section; for a dry run of a folder whose version is already tagged (released),
+    // the commits since, which the next release would have
+    const tagged = parsed.kind === "folders" && git(repoRoot, ["tag", "--list", tag]).trim() === tag;
+    const notes = tagged ? "unreleased" : version;
+    plugins.push({ plugin: target.plugin, version, tag, id: manifest.id, name: manifest.name, prerelease: version.includes("-"), notes, previousTag: changed.previousTag ?? null, apis: changed.apis.map(describe) });
   }
   if (problems.length > 0) {
     throw new Error(problems.join("\n"));
@@ -156,7 +160,7 @@ function main() {
       console.log(`${plugin.name} ${plugin.version} (${plugin.tag}), previous release ${plugin.previousTag ?? "none"}: ${plugin.apis.length > 0 ? `publishes ${plugin.apis.join(", ")}` : "no APIs to publish"}`);
     }
     if (process.env.GITHUB_OUTPUT) {
-      const matrix = plan.plugins.map(({ plugin, version, tag, id, name, prerelease }) => ({ plugin, version, tag, id, name, prerelease }));
+      const matrix = plan.plugins.map(({ plugin, version, tag, id, name, prerelease, notes }) => ({ plugin, version, tag, id, name, prerelease, notes }));
       appendFileSync(
         process.env.GITHUB_OUTPUT,
         [
