@@ -14,7 +14,7 @@
     <!-- Published (Maven Central) as the SQL parser library, and the plugin queryengine.sql.parser's jar. Must match "version" in ../plugin.json -->
     <groupId>com.queryeer.backend</groupId>
     <artifactId>backend-lib-queryengine-sql-parser</artifactId>
-    <version>0.28.2</version>
+    <version>0.28.1</version>
     <name>Queryeer SQL Parser</name>
     <description>SQL parsing for Queryeer Desktop query engines (tree-sitter): statement splitting, completion slots and symbols. Also the plugin queryengine.sql.parser</description>
 
