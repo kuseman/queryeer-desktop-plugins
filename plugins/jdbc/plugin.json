@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "queryengine.jdbc",
   "name": "JDBC Query Engine",
-  "version": "0.28.1",
+  "version": "0.28.2",
   "description": "Queries SQL databases over JDBC, with the database tree, schema diagrams and payloadbuilder's jdbc catalog",
   "categories": [
     "queryengine",

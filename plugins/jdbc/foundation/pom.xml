@@ -14,7 +14,7 @@
     <!-- Published (Maven Central): the JDBC engine's API for dialects. Bundled and exported by the jdbc plugin, with its version -->
     <groupId>com.queryeer.backend</groupId>
     <artifactId>backend-lib-queryengine-jdbc-foundation</artifactId>
-    <version>0.28.1</version>
+    <version>0.28.2</version>
     <name>Queryeer JDBC Foundation</name>
     <description>The API of the Queryeer Desktop JDBC engine for dialect plugins</description>
 
