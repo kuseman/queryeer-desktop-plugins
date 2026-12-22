@@ -17,8 +17,12 @@
     <name>Queryeer PostgreSQL Dialect (backend)</name>
 
     <properties>
-        <!-- The JDBC foundation's API this plugin uses: 0.24 for JdbcDialect.beginStatement (streaming) and statement offsets (plan-run error positions) -->
+        <!-- The Queryeer host APIs it builds against: backend-api and backend-contract -->
         <queryeer.backend.version>0.28.0</queryeer.backend.version>
+        <!-- The JDBC engine's foundation (queryengine.jdbc exports it at runtime): a version on Maven Central, not Queryeer's. 0.24 for JdbcDialect.beginStatement (streaming) and statement offsets (plan-run error positions) -->
+        <jdbc-foundation.version>0.28.0</jdbc-foundation.version>
+        <!-- The SQL parser plugin's library (queryengine.sql.parser): a version on Maven Central, not Queryeer's -->
+        <sql-parser.version>0.28.0</sql-parser.version>
         <!-- Reads EXPLAIN's JSON. Bundled: Queryeer does not offer its own Jackson to plugins -->
         <jackson.version>3.1.4</jackson.version>
         <!-- The SQL parser's implementation, which queryengine.sql.parser bundles at runtime. Tests only -->
@@ -43,17 +47,17 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <!-- Provided by Queryeer's built-in JDBC plugin at runtime -->
+            <!-- From the JDBC engine plugin (queryengine.jdbc, a dependency in plugin.json) at runtime -->
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-jdbc-foundation</artifactId>
-            <version>${queryeer.backend.version}</version>
+            <version>${jdbc-foundation.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <!-- Provided by Queryeer's built-in SQL parser plugin (queryengine.sql.parser) at runtime -->
+            <!-- From the SQL parser plugin (queryengine.sql.parser, a dependency in plugin.json) at runtime -->
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-sql-parser</artifactId>
-            <version>${queryeer.backend.version}</version>
+            <version>${sql-parser.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

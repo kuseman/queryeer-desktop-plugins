@@ -2,6 +2,8 @@
 
 Status: plan, 2026-11-16. Decisions marked **Open** are not taken yet.
 
+**Progress (2026-12-22):** Phase 1 and Phase 4's engines are done: the dialects and catalogs moved here in Queryeer 0.24, and the engines (`queryengine.jdbc`, `queryengine.payloadbuilder`, `queryengine.sql.parser`) with their foundations in 0.28 (released from here) and Queryeer 0.29 (core without them, bundling them). §6 publishing is done. The plan for the engine move is Queryeer's `documentation/ENGINE_MOVE_SPEC.md`.
+
 ## 1. Goal
 
 Strip Queryeer Desktop down to a core that hosts plugins, and move every query engine, dialect, foundation library and catalog into this repository. Plugins then ship on their own schedule, without a desktop release.
@@ -11,6 +13,8 @@ Strip Queryeer Desktop down to a core that hosts plugins, and move every query e
 1.0.0 does not have to wait until everything has moved. Once the contract is complete, moving the rest is ordinary plugin work in this repository.
 
 ## 2. What core holds today
+
+As of 2026-11-16. Since Queryeer 0.29 none of these plugins are in core, and core has no built-in backend plugins.
 
 ### Backend (`queryeer-backend`, manifests in `plugins/builtin`)
 
@@ -202,6 +206,7 @@ The JDBC family is `jdbc-foundation`, `sql-parser`, `queryengine.jdbc`, the thre
   - one CI workflow per plugin, like `mongodb.yml`
 - Core's copies are deleted in the same core release that starts bundling the external ones (Phase 2), so there is never a build with both or neither.
 - Exit: the JDBC family runs from installed ZIPs with core holding no JDBC code, and core's tests pass without it.
+- **Done:** the dialects moved in 0.24 (`plugins/mysql`, `plugins/postgres`, `plugins/sqlite`, `plugins/sqlserver`), the engine in 0.28/0.29 as `plugins/jdbc`, with `plugins/sql-parser`. Core's copies were deleted in 0.29, the release that bundles the plugins.
 
 ### Phase 2: distribution
 
@@ -238,6 +243,8 @@ Phase 1 and 2 done means the contract is complete. Then:
 ### Phase 4: the rest
 
 Payloadbuilder engine, foundation and catalogs (elasticsearch, filesystem, http, jdbc, kafka, mongodb), and any feature §3 decided to move. Plugin releases from this repository, with no core release needed, unless something new turns up missing from the API. That is the point of the milestone.
+
+**Done for the engine (0.28/0.29):** the elasticsearch, kafka and mongodb catalogs moved with their plugins in 0.24; `plugins/payloadbuilder` holds the engine, its foundation and the filesystem and http catalogs; the jdbc catalog is part of `plugins/jdbc` ([engine-catalogs.md](engine-catalogs.md), decision 2 reversed). Left: any feature §3 moves.
 
 ## 5. Sharing code between plugins
 
@@ -301,6 +308,8 @@ If the ecosystem were to stay first-party, the shared layer would be enough. Thi
 
 Each exported API is published to Maven Central (backend) and npm (frontend types), together with its plugin's ZIP.
 
+**Done 2026-12-21** (first published as 0.28.0), as the README's Releasing section describes: the APIs carry their plugin's version and tag and are published only when they changed, one Central deployment per release round, flattened POMs with the `0-SNAPSHOT` root never published, and npm through trusted publishing with staged approval. Decided against: the "prepare for next development iteration" step below; as for every plugin here, the version stays at the last release between releases.
+
 **What this repository needs for Maven publishing:**
 - Central credentials and a GPG key as secrets, and the `release.yml` publishing steps from core: a dry run, refusing duplicate uploads, and recovery.
 - A "prepare for next development iteration" step for the `pom.xml` of whatever is published to Maven. The root README already says so. Plugins that only ship ZIPs keep working without it.
@@ -333,6 +342,10 @@ Taken:
 | 2026-11-17 | Phase 0 starts with a MariaDB/MySQL dialect in this repository, built against core's working tree; the gaps it finds are fixed in core | Phase 0 |
 | 2026-11-17 | Core manages any plugin's registered JDBC driver, replacing `TRUSTED_CONTRIBUTIONS`. Before a driver's first install, a dialog shows its Maven coordinates, its licence or download page and the owning plugin, and the user confirms. Downloads stay Central-only with the checksum and driver-class checks (was open decision #7) | 0.3, `API-GAPS.md` F27 |
 | 2026-11-17 | 0.20.0 takes the gaps that are breaking or block an external engine plugin: the JDBC dialect frontend API (F26), managed external drivers (F27), and the API shape fixes F6, F10, F11. D1 and D2 are decided after those work | `API-GAPS.md` |
+| 2026-12-20 | The JDBC API is exported by `queryengine.jdbc` itself, which bundles `jdbc-foundation` (was open decision #3) | ENGINE_MOVE_SPEC D5 |
+| 2026-12-20 | Published POMs are flattened; the root POM stays the `0-SNAPSHOT` aggregator and is never published (was open decision #4) | §6, ENGINE_MOVE_SPEC D11 |
+| 2026-12-20 | Queryeer bundles the engines with the dialects and catalogs, from the catalog (was open decision #5) | ENGINE_MOVE_SPEC D1 |
+| 2026-12-20 | The backend ids stay (`queryengine.jdbc`, `queryengine.payloadbuilder`, `queryengine.sql.parser`); the frontend ids change from `core.queryengine.*` to the same ids, and the old ids still resolve with a warning (was open decision #6) | ENGINE_MOVE_SPEC D3 |
 
 Open:
 
@@ -340,7 +353,3 @@ Open:
 |---|---|---|
 | 1 | Which features besides engines leave core (§3) | Only engines, catalogs and foundations for 1.0.0; revisit the rest after |
 | 2 | How native libraries that are not a driver's companion reach the shared layer from external plugins (0.1); drivers and their companions are decided (0.3) | Through the driver service, which already installs companion native libraries (`companionArtifacts`, `libNative`), so no plugin ships into the shared layer; otherwise catalog-verified plugins only |
-| 3 | Whether the JDBC API is exported by `queryengine.jdbc` itself or by a separate foundation plugin | By `queryengine.jdbc` itself: fewer plugins to install and version, unless several engines need the foundation without JDBC |
-| 4 | Root POM version once something is published (§6) | Flatten published POMs; keep the `0-SNAPSHOT` aggregator |
-| 5 | Bundled plugin set in the installer (Phase 2) | JDBC family, then payloadbuilder once moved; MongoDB optional |
-| 6 | Plugin ids after the move | Keep today's ids (`queryengine.jdbc`, …) so settings and saved connections carry over; plugins from this repository are `com.queryeer.*` today, so decide whether moved ones are renamed with a migration or keep their ids |

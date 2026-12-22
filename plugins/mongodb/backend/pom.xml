@@ -18,8 +18,10 @@
 
     <properties>
         <mongodb.driver.version>5.9.1</mongodb.driver.version>
-        <!-- The Queryeer host APIs and payloadbuilder foundation it builds against -->
+        <!-- The Queryeer host APIs it builds against: backend-api and backend-contract -->
         <queryeer.backend.version>0.28.0</queryeer.backend.version>
+        <!-- The payloadbuilder engine's foundation (queryengine.payloadbuilder exports it at runtime): a version on Maven Central, not Queryeer's -->
+        <payloadbuilder-foundation.version>0.28.0</payloadbuilder-foundation.version>
         <!-- The payloadbuilder mongodb catalog it bundles -->
         <payloadbuilder.version>1.19.0</payloadbuilder.version>
     </properties>
@@ -50,7 +52,7 @@
         <dependency>
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-payloadbuilder-foundation</artifactId>
-            <version>${queryeer.backend.version}</version>
+            <version>${payloadbuilder-foundation.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
