@@ -25,7 +25,10 @@ vi.mock("./catalog-contributions", () => ({
         connectionId: typeof properties.connectionId === "string" ? properties.connectionId : "",
         index: typeof properties.index === "string" ? properties.index : ""
       }),
-      resolveRuntimeProperties: (properties: Record<string, unknown>) => {
+      resolveRuntimeProperties: (allProperties: Record<string, unknown>) => {
+        // As the Elasticsearch plugin's: an empty index isn't sent
+        const { index, ...withoutIndex } = allProperties;
+        const properties = index ? allProperties : withoutIndex;
         const connectionId = typeof properties.connectionId === "string" ? properties.connectionId : "";
         if (connectionId !== "cluster1") {
           return properties;
@@ -455,6 +458,30 @@ describe("payloadbuilder catalog store", () => {
         }
       }
     });
+  });
+
+  it("applies a query's patch when the catalog sent its properties resolved, e.g. without an empty index", () => {
+    getConfiguredCatalogAliasesMock.mockReturnValue([{ alias: "es", catalogId: "elasticsearch", enabled: true }]);
+    const filesRegistry = createFilesRegistry();
+    const store = getPayloadbuilderCatalogStore();
+    store.initialize(filesRegistry);
+    const file = filesRegistry.openFile({ uri: "untitled:file-resolved-properties", mimeType: "application/plbsql" });
+    store.setProperty(file.fileId, "es", "connectionId", "cluster2");
+    store.setProperty(file.fileId, "es", "index", "");
+    const submittedEngineState = store.buildEngineState(file.fileId);
+    expect((submittedEngineState as { payloadbuilder: { catalogs: unknown } }).payloadbuilder.catalogs).toEqual({
+      es: { catalogId: "elasticsearch", properties: { connectionId: "cluster2" } }
+    });
+
+    // use es.endpoint = '...' of another connection
+    const applied = store.applyEngineStatePatch(
+      file.fileId,
+      { payloadbuilder: { catalogs: { es: { catalogId: "elasticsearch", properties: { connectionId: "cluster3" } } } } },
+      submittedEngineState
+    );
+
+    expect(applied).toBe(true);
+    expect(store.listInstances(file.fileId)[0]?.properties).toEqual({ connectionId: "cluster3", index: "" });
   });
 
   it("does not apply a completion patch after the submitted connection changed", () => {

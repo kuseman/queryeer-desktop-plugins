@@ -109,6 +109,7 @@ final class PayloadbuilderKafkaCatalogProvider implements PayloadbuilderCatalogP
     public Map<String, Object> buildCatalogPatch(IQuerySession session, String alias, Map<String, Object> inputProperties)
     {
         Map<String, Object> changed = new LinkedHashMap<>(PayloadbuilderCatalogProviderContributor.compareInputProperties(session, alias, inputProperties));
+        addSetByQuery(session, alias, inputProperties, changed, KEY_CONNECTION_ID, KafkaCatalog.TOPIC);
         if (changed.containsKey(KEY_CONNECTION_ID))
         {
             return changed;
@@ -118,9 +119,9 @@ final class PayloadbuilderKafkaCatalogProvider implements PayloadbuilderCatalogP
                 || value.size() == 0
                 || value.isNull(0) ? null
                         : value.valueAsString(0);
+        // Null when the file has no connection selected: the query's own servers are then the ones to show
         String connectionId = stringValue(inputProperties, KEY_CONNECTION_ID);
-        if (bootstrapServers == null
-                || connectionId == null)
+        if (bootstrapServers == null)
         {
             return changed;
         }
@@ -138,6 +139,31 @@ final class PayloadbuilderKafkaCatalogProvider implements PayloadbuilderCatalogP
                     .connectionId());
         }
         return changed;
+    }
+
+    /**
+     * Adds to {@code changed} each of the panel's {@code keys} that the file didn't send (none selected, or empty) but the query set with {@code use}, e.g. {@code use es.index = 'filebeat-*'}:
+     * {@code compareInputProperties} compares only the keys that were sent.
+     */
+    private static void addSetByQuery(IQuerySession session, String alias, Map<String, Object> inputProperties, Map<String, Object> changed, String... keys)
+    {
+        for (String key : keys)
+        {
+            if (inputProperties.containsKey(key))
+            {
+                continue;
+            }
+            ValueVector value = session.getCatalogProperty(alias, key);
+            String text = value == null
+                    || value.size() == 0
+                    || value.isNull(0) ? null
+                            : value.valueAsString(0);
+            if (text != null
+                    && !text.isBlank())
+            {
+                changed.put(key, text);
+            }
+        }
     }
 
     private static void clearCatalogProperties(IQuerySession session, String alias)

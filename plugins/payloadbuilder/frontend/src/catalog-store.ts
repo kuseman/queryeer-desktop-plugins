@@ -148,8 +148,13 @@ export class PayloadbuilderCatalogStore {
 
   applyEngineStatePatch(fileId: string, engineStatePatch: unknown, submittedEngineState?: unknown): boolean {
     const current = this.readDocument(fileId);
-    // Compared as it was submitted: with the default alias that buildEngineState sends
-    const submittedView = { ...current, defaultCatalogAlias: this.effectiveDefaultCatalogAlias(current) };
+    // Compared as it was submitted: with the default alias and the runtime properties that buildEngineState sends (a
+    // catalog's resolveRuntimeProperties drops e.g. an empty index or a connection that isn't there)
+    const instancesByAlias: PayloadbuilderCatalogsDocument["instancesByAlias"] = {};
+    for (const [alias, instance] of Object.entries(current.instancesByAlias)) {
+      instancesByAlias[alias] = { ...instance, properties: resolveRuntimeProperties(instance.catalogId, instance.properties ?? {}) };
+    }
+    const submittedView = { ...current, defaultCatalogAlias: this.effectiveDefaultCatalogAlias(current), instancesByAlias };
     if (submittedEngineState !== undefined && !isEngineStateCurrent(submittedView, submittedEngineState, engineStatePatch)) {
       return false;
     }

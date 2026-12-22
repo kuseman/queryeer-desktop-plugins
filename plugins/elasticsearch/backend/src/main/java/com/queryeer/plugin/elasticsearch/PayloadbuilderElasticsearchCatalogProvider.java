@@ -122,6 +122,7 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
     public Map<String, Object> buildCatalogPatch(IQuerySession session, String alias, Map<String, Object> inputProperties)
     {
         Map<String, Object> changed = new LinkedHashMap<>(PayloadbuilderCatalogProviderContributor.compareInputProperties(session, alias, inputProperties));
+        addSetByQuery(session, alias, inputProperties, changed, KEY_CONNECTION_ID, ESCatalog.INDEX_KEY);
         if (changed.containsKey(KEY_CONNECTION_ID))
         {
             return changed;
@@ -137,7 +138,8 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
     /**
      * A query that set its own endpoint ({@code use es.endpoint = '...'}) runs with the selected connection's credentials, which that endpoint may refuse. When it does, and the endpoint is exactly one
      * other enabled connection's, run the query once more with that connection, as Queryeer's Swing version did. Otherwise the failure stands: the selected connection's own endpoint refused its
-     * credentials (fix them in the connection), or no connection, or several, have the endpoint.
+     * credentials (fix them in the connection), or no connection, or several, have the endpoint. With no connection selected, the query ran
+     * without credentials, and the connection at its endpoint is the retry.
      */
     @Override
     public PayloadbuilderCatalogRetry retryAfterFailure(IQuerySession session, String alias, Map<String, Object> inputProperties, CatalogException exception)
@@ -160,7 +162,9 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
                 "The query's endpoint " + other.endpoint() + " is connection '" + title + "': ran again with its credentials");
     }
 
-    /** The one enabled connection, other than the selected one, whose endpoint the query set; null when the query kept the selected endpoint, or no or several connections have it. */
+    /**
+     * The one enabled connection, other than the selected one (if any), whose endpoint the query set; null when the query kept the selected endpoint, or no or several connections have it.
+     */
     private ElasticsearchConnectionSettings otherConnectionAtSessionEndpoint(IQuerySession session, String alias, Map<String, Object> inputProperties)
     {
         ValueVector value = session.getCatalogProperty(alias, ESCatalog.ENDPOINT_KEY);
@@ -168,9 +172,9 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
                 || value.size() == 0
                 || value.isNull(0) ? null
                         : trimSlash(value.valueAsString(0));
+        // Null when the file has no connection selected: the query ran without credentials, and the connection at its endpoint has them
         String connectionId = stringValue(inputProperties, KEY_CONNECTION_ID);
-        if (endpoint == null
-                || connectionId == null)
+        if (endpoint == null)
         {
             return null;
         }
@@ -184,6 +188,31 @@ final class PayloadbuilderElasticsearchCatalogProvider implements Payloadbuilder
                         .connectionId()
                         .equals(connectionId) ? matches.get(0)
                                 : null;
+    }
+
+    /**
+     * Adds to {@code changed} each of the panel's {@code keys} that the file didn't send (none selected, or empty) but the query set with {@code use}, e.g. {@code use es.index = 'filebeat-*'}:
+     * {@code compareInputProperties} compares only the keys that were sent.
+     */
+    private static void addSetByQuery(IQuerySession session, String alias, Map<String, Object> inputProperties, Map<String, Object> changed, String... keys)
+    {
+        for (String key : keys)
+        {
+            if (inputProperties.containsKey(key))
+            {
+                continue;
+            }
+            ValueVector value = session.getCatalogProperty(alias, key);
+            String text = value == null
+                    || value.size() == 0
+                    || value.isNull(0) ? null
+                            : value.valueAsString(0);
+            if (text != null
+                    && !text.isBlank())
+            {
+                changed.put(key, text);
+            }
+        }
     }
 
     private static String trimSlash(String endpoint)

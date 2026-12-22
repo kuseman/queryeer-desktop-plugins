@@ -160,6 +160,12 @@ class ElasticsearchBackendPluginTest
         session.put(ESCatalog.ENDPOINT_KEY, "http://two:9200");
         assertFalse(provider.buildCatalogPatch(session(session), "es", Map.of("connectionId", "c1"))
                 .containsKey("connectionId"));
+        // use es.index = 'filebeat-*' in a file without an index, which isn't sent: the panel takes it, also a pattern no listed index has
+        assertEquals(Map.of("index", "filebeat-*"), provider.buildCatalogPatch(session(new HashMap<>(Map.of("connectionId", "c1", ESCatalog.INDEX_KEY, "filebeat-*"))), "es",
+                Map.of("connectionId", "c1")));
+        // No connection selected in the file: the query's endpoint picks one too
+        assertEquals("c1", provider.buildCatalogPatch(session(new HashMap<>(Map.of(ESCatalog.ENDPOINT_KEY, "http://one:9200"))), "es", Map.of())
+                .get("connectionId"));
     }
 
     @Test
@@ -174,6 +180,20 @@ class ElasticsearchBackendPluginTest
 
         assertEquals(Map.of("connectionId", "c1"), retry.properties());
         assertEquals("The query's endpoint http://one:9200 is connection 'Prod': ran again with its credentials", retry.message());
+    }
+
+    @Test
+    void runsAgainWithTheConnectionWhoseEndpointTheQuerySetWhenNoneWasSelected()
+    {
+        PayloadbuilderElasticsearchCatalogProvider provider = new PayloadbuilderElasticsearchCatalogProvider(
+                ElasticsearchConnectionsTest.connections(Map.of("connectionId", "c1", "title", "Prod", "endpoint", "http://one:9200"), Map.of("connectionId", "c2", "endpoint", "http://two:9200")));
+        CredentialsException refused = new CredentialsException("es", "Invalid username/password in catalog properties for es");
+
+        // use es.endpoint = 'http://one:9200' in a file with no connection: the query ran without credentials
+        PayloadbuilderCatalogRetry retry = provider.retryAfterFailure(session(Map.of(ESCatalog.ENDPOINT_KEY, "http://one:9200")), "es", Map.of(), refused);
+
+        assertEquals(Map.of("connectionId", "c1"), retry.properties());
+        assertNull(provider.retryAfterFailure(session(Map.of(ESCatalog.ENDPOINT_KEY, "http://elsewhere:9200")), "es", Map.of(), refused));
     }
 
     @Test

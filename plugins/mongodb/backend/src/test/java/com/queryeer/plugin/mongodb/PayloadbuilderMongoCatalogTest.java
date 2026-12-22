@@ -201,6 +201,9 @@ class PayloadbuilderMongoCatalogTest
         assertEquals(Map.of(), patchAfter(provider, input, Map.of(MongoCatalog.CONNECTIONSTRING_KEY, "mongodb://elsewhere:27017/")));
         assertEquals(Map.of(), patchAfter(provider, input, Map.of(MongoCatalog.CONNECTIONSTRING_KEY, "mongodb://shared:27017/")));
         assertEquals(Map.of(), patchAfter(provider, input, Map.of(MongoCatalog.CONNECTIONSTRING_KEY, "mongodb://off:27017/")));
+        // No connection selected in the file: use mongo.connectionId = 'c2', or the query's connection string, picks one too
+        assertEquals(Map.of("connectionId", "c2"), patchAfter(provider, Map.of(), Map.of("connectionId", "c2")));
+        assertEquals(Map.of("connectionId", "c2"), patchAfter(provider, Map.of(), Map.of(MongoCatalog.CONNECTIONSTRING_KEY, "mongodb://two:27017/?tls=true")));
     }
 
     /** A run as payloadbuilder's engine does it: inject, apply the file's input properties, then the query's own {@code use} statements. */
