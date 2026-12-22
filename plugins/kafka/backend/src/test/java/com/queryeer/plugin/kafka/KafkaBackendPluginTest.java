@@ -141,6 +141,12 @@ class KafkaBackendPluginTest
         session.put(KafkaCatalog.BOOTSTRAP_SERVERS, "two:9092");
         assertFalse(provider.buildCatalogPatch(session(session), "kafka", Map.of("connectionId", "c1"))
                 .containsKey("connectionId"));
+        // use kafka.topic = 'orders' in a file without a topic, which isn't sent: the panel takes it
+        assertEquals(Map.of("topic", "orders"), provider.buildCatalogPatch(session(new HashMap<>(Map.of("connectionId", "c1", KafkaCatalog.TOPIC, "orders"))), "kafka",
+                Map.of("connectionId", "c1")));
+        // No connection selected in the file: the query's servers pick one too
+        assertEquals("c1", provider.buildCatalogPatch(session(new HashMap<>(Map.of(KafkaCatalog.BOOTSTRAP_SERVERS, "one:9092"))), "kafka", Map.of())
+                .get("connectionId"));
     }
 
     private static PluginDescriptor descriptor()
