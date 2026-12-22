@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "queryengine.sql.parser",
   "name": "SQL Parser",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "description": "Tree-sitter based SQL parsing for Queryeer Desktop's query engines",
   "categories": [
     "tool"
