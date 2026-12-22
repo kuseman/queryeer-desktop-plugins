@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "queryengine.payloadbuilder",
   "name": "Payloadbuilder Query Engine",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "description": "Queries and joins data from several sources with payloadbuilder's SQL, with its filesystem and http catalogs",
   "categories": [
     "queryengine",

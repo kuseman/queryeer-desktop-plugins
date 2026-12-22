@@ -13,7 +13,7 @@
 
     <artifactId>queryeer-payloadbuilder-plugin</artifactId>
     <!-- Must match "version" in ../plugin.json -->
-    <version>0.28.0</version>
+    <version>0.28.1</version>
     <name>Queryeer Payloadbuilder Plugin (backend)</name>
 
     <properties>
