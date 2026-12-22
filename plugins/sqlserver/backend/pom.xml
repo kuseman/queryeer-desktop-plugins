@@ -17,8 +17,10 @@
     <name>Queryeer SQL Server Dialect (backend)</name>
 
     <properties>
-        <!-- The JDBC foundation's API this plugin uses; the code is unchanged from core 0.24 except for plan-run error lines (SqlServerQueryExecutor.PlanStatementException) -->
+        <!-- The Queryeer host APIs it builds against: backend-api and backend-contract -->
         <queryeer.backend.version>0.28.0</queryeer.backend.version>
+        <!-- The JDBC engine's foundation (queryengine.jdbc exports it at runtime): a version on Maven Central, not Queryeer's. 0.24 for plan-run error lines (SqlServerQueryExecutor.PlanStatementException) -->
+        <jdbc-foundation.version>0.28.0</jdbc-foundation.version>
         <!-- The driver is never bundled: core's driver service downloads it into libShared. Tests only -->
         <mssql.jdbc.version>13.2.1.jre11</mssql.jdbc.version>
         <mockito.version>5.23.0</mockito.version>
@@ -38,10 +40,10 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <!-- Provided by Queryeer's built-in JDBC plugin at runtime -->
+            <!-- From the JDBC engine plugin (queryengine.jdbc, a dependency in plugin.json) at runtime -->
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-jdbc-foundation</artifactId>
-            <version>${queryeer.backend.version}</version>
+            <version>${jdbc-foundation.version}</version>
             <scope>provided</scope>
         </dependency>
 

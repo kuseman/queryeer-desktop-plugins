@@ -17,8 +17,10 @@
     <name>Queryeer MySQL and MariaDB Dialect (backend)</name>
 
     <properties>
-        <!-- The Queryeer host APIs and JDBC foundation it builds against -->
+        <!-- The Queryeer host APIs it builds against: backend-api and backend-contract -->
         <queryeer.backend.version>0.28.0</queryeer.backend.version>
+        <!-- The JDBC engine's foundation (queryengine.jdbc exports it at runtime): a version on Maven Central, not Queryeer's -->
+        <jdbc-foundation.version>0.28.0</jdbc-foundation.version>
         <!-- The driver is never bundled: core's driver service downloads it into libShared. Tests only. -->
         <mariadb.driver.version>4.0.0</mariadb.driver.version>
     </properties>
@@ -37,10 +39,10 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <!-- Provided by Queryeer's built-in JDBC plugin at runtime -->
+            <!-- From the JDBC engine plugin (queryengine.jdbc, a dependency in plugin.json) at runtime -->
             <groupId>com.queryeer.backend</groupId>
             <artifactId>backend-lib-queryengine-jdbc-foundation</artifactId>
-            <version>${queryeer.backend.version}</version>
+            <version>${jdbc-foundation.version}</version>
             <scope>provided</scope>
         </dependency>
 
