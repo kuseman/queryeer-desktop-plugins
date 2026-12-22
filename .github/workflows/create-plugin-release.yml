@@ -181,16 +181,24 @@ jobs:
           # The lockfile is resolved again: a plugin that pinned this plugin's npm API at its old version now gets
           # it from npm, which fails here (before anything is pushed) when that version isn't live.
           # The pin check counts the tags with a GitHub Release and those made in this run.
+          # The version script may write outside the plugin's folder (another plugin's pin on its JAR), so every tracked
+          # change goes in the release commit, and one left behind stops the run before anything is pushed.
           RELEASED_TAGS=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' | tr '\n' ' ')
           export RELEASED_TAGS
           while read -r PLUGIN VERSION; do
             node shared/scripts/plugin-version.mjs "plugins/${PLUGIN}" --set "${VERSION}"
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            git add "plugins/${PLUGIN}" package-lock.json
+            git add -u
+            git add "plugins/${PLUGIN}"
             if git diff --cached --quiet; then
               echo "${PLUGIN}: version is already ${VERSION}; tagging the current commit."
             else
               git commit -m "release(${PLUGIN}): v${VERSION}"
+            fi
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "::error::The ${PLUGIN} release commit left changes behind:"
+              git status --short
+              exit 1
             fi
             git tag "${PLUGIN}/v${VERSION}"
             RELEASED_TAGS="${RELEASED_TAGS} ${PLUGIN}/v${VERSION}"
