@@ -1,17 +1,17 @@
 # Queryeer Desktop Plugins
 
-Verified plugins for [Queryeer Desktop](https://github.com/kuseman/queryeer-desktop), maintained by the Queryeer Desktop owner.
+Verified plugins for [Queryeer Desktop](https://github.com/kuseman/queryeer-desktop), maintained by the Queryeer Desktop owner. Queryeer's installer includes them, and they install and update from Tools → Plugins in Queryeer.
 
 | Plugin | ID | Folder | Status |
 |---|---|---|---|
-| JDBC Query Engine | `queryengine.jdbc` | [`plugins/jdbc`](plugins/jdbc/README.md) | In development: Queryeer's JDBC engine, moved out of its core (Queryeer 0.29), with payloadbuilder's jdbc catalog |
-| Payloadbuilder Query Engine | `queryengine.payloadbuilder` | [`plugins/payloadbuilder`](plugins/payloadbuilder/README.md) | In development: Queryeer's payloadbuilder engine, with its filesystem and http catalogs, moved out of its core (Queryeer 0.29) |
-| SQL Parser | `queryengine.sql.parser` | [`plugins/sql-parser`](plugins/sql-parser/README.md) | In development: the engines' SQL parser, moved out of Queryeer's core (Queryeer 0.29) |
+| JDBC Query Engine | `queryengine.jdbc` | [`plugins/jdbc`](plugins/jdbc/README.md) | Released: Queryeer's JDBC engine, moved out of its core (Queryeer 0.29), with payloadbuilder's jdbc catalog |
+| Payloadbuilder Query Engine | `queryengine.payloadbuilder` | [`plugins/payloadbuilder`](plugins/payloadbuilder/README.md) | Released: Queryeer's payloadbuilder engine, with its filesystem and http catalogs, moved out of its core (Queryeer 0.29) |
+| SQL Parser | `queryengine.sql.parser` | [`plugins/sql-parser`](plugins/sql-parser/README.md) | Released: the engines' SQL parser, moved out of Queryeer's core (Queryeer 0.29) |
 | MongoDB | `com.queryeer.mongodb` | [`plugins/mongodb`](plugins/mongodb/README.md) | Released: native MongoDB query engine |
 | MySQL and MariaDB | `com.queryeer.jdbc.mysql` | [`plugins/mysql`](plugins/mysql/README.md) | Released: dialect for Queryeer's JDBC engine |
 | SQLite | `com.queryeer.jdbc.sqlite` | [`plugins/sqlite`](plugins/sqlite/README.md) | Released: dialect for Queryeer's JDBC engine, moved out of Queryeer's core (Queryeer 0.24) |
 | PostgreSQL | `com.queryeer.jdbc.postgres` | [`plugins/postgres`](plugins/postgres/README.md) | Released: dialect with query plans for Queryeer's JDBC engine, moved out of Queryeer's core (Queryeer 0.24) |
-| SQL Server | `com.queryeer.jdbc.sqlserver` | [`plugins/sqlserver`](plugins/sqlserver/README.md) | In development: dialect with query plans and Windows authentication for Queryeer's JDBC engine, moved out of Queryeer's core (Queryeer 0.24) |
+| SQL Server | `com.queryeer.jdbc.sqlserver` | [`plugins/sqlserver`](plugins/sqlserver/README.md) | Released: dialect with query plans and Windows authentication for Queryeer's JDBC engine, moved out of Queryeer's core (Queryeer 0.24) |
 | Kafka | `com.queryeer.kafka` | [`plugins/kafka`](plugins/kafka/README.md) | Released: connections and the payloadbuilder kafka catalog (Queryeer 0.23) |
 | Elasticsearch | `com.queryeer.elasticsearch` | [`plugins/elasticsearch`](plugins/elasticsearch/README.md) | Released: connections and the payloadbuilder elasticsearch catalog, migrated from Queryeer's own (Queryeer 0.23) |
 
